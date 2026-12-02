@@ -1,0 +1,11 @@
+{
+  "active": false,
+  "subject": "[_site_title] — We received your request",
+  "sender": "[_site_title] <website@SITE-HOST>",
+  "recipient": "[your-email]",
+  "body": "Hi [full-name],\n\nThank you for contacting [_site_title]. We received your request and will get back to you soon.\n\n-- \nThis email is a receipt for your form submission on [_site_title] ([_site_url]). If that was not you, please ignore this message.",
+  "additional_headers": "Reply-To: [_site_admin_email]",
+  "attachments": "",
+  "use_html": false,
+  "exclude_blank": true
+}

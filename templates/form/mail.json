@@ -1,0 +1,11 @@
+{
+  "active": true,
+  "subject": "[_site_title] — FORM TITLE",
+  "sender": "[_site_title] <website@SITE-HOST>",
+  "recipient": "[_site_admin_email]",
+  "body": "Contact Info\nFull Name — [full-name]\nEmail — [your-email]\nPhone — [phone]\nPreferred Contact Method — [contact-method]\n\nMessage\nComments — [your-message]\n\nSent from [_site_title] ([_site_url]).",
+  "additional_headers": "Reply-To: [your-email]",
+  "attachments": "",
+  "use_html": false,
+  "exclude_blank": true
+}

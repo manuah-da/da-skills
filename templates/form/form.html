@@ -1,0 +1,22 @@
+<div class="form-wrapper">
+<p>All fields marked with an asterisk (*) are required.</p>
+<h3>Contact Info</h3>
+<div class="form-wrapper__field"><label class="form-wrapper__label" for="PFX-full-name">Full Name <span class="form-wrapper__required">*</span></label>
+[text* full-name id:PFX-full-name autocomplete:name]
+</div>
+<div class="form-wrapper__field"><label class="form-wrapper__label" for="PFX-your-email">Email <span class="form-wrapper__required">*</span></label>
+[email* your-email id:PFX-your-email autocomplete:email]
+</div>
+<div class="form-wrapper__field"><label class="form-wrapper__label" for="PFX-phone">Phone</label>
+[tel phone id:PFX-phone autocomplete:tel]
+</div>
+<div class="form-wrapper__field"><label class="form-wrapper__label" for="PFX-contact-method">Preferred Contact Method</label>
+[select contact-method id:PFX-contact-method include_blank "Email" "Phone" "Text"]
+</div>
+<h3>Message</h3>
+<div class="form-wrapper__field full"><label class="form-wrapper__label" for="PFX-your-message">Comments</label>
+[textarea your-message id:PFX-your-message]
+</div>
+<div class="form-wrapper__field full">[acceptance consent] I agree to be contacted about my request. [/acceptance]</div>
+<div class="form-wrapper__field full">[submit "Submit"]</div>
+</div>

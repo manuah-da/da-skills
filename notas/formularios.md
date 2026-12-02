@@ -1,0 +1,86 @@
+# Formularios (Contact Form 7)
+
+Cada formulario es una carpeta `forms/<slug>/` con **5 archivos** (plantillas en `templates/form/`):
+
+| Archivo | Pestaña en CF7 | Contenido |
+|---|---|---|
+| `form.html` | Form | HTML + form-tags |
+| `mail.json` | Mail | correo al dealer |
+| `mail-2.json` | Mail (2) | auto-respuesta al cliente (`"active": false` salvo que la pidan) |
+| `messages.json` | Messages | mensajes estándar en inglés (copiar tal cual) |
+| `settings.txt` | Additional Settings | normalmente vacío |
+
+- Nombre de carpeta = título en kebab-case: `water-werks-boat-service-request` → "Water Werks Boat Service Request".
+- Antes de crear uno, revisa `forms/`: si ya hay uno que hace lo mismo, reúsalo.
+
+## form.html estándar
+```
+<div class="form-wrapper">
+<p>All fields marked with an asterisk (*) are required.</p>
+<h3>Contact Info</h3>
+<div class="form-wrapper__field"><label class="form-wrapper__label" for="PFX-full-name">Full Name <span class="form-wrapper__required">*</span></label>
+[text* full-name id:PFX-full-name autocomplete:name]
+</div>
+<div class="form-wrapper__field"><label class="form-wrapper__label" for="PFX-phone">Phone</label>
+[tel phone id:PFX-phone autocomplete:tel]
+</div>
+<h3>Message</h3>
+<div class="form-wrapper__field full"><label class="form-wrapper__label" for="PFX-your-message">Comments</label>
+[textarea your-message id:PFX-your-message]
+</div>
+<div class="form-wrapper__field full">[submit "Submit"]</div>
+</div>
+```
+- `PFX` = prefijo corto del sitio + id o slug del form (`ww-2764`, `ww-service`); único por form, así los `id` no chocan.
+- Secciones con `<h3>`.
+- Requerido → `*` en el tag **y** `<span class="form-wrapper__required">*</span>`. Opcional → ninguno.
+- `full` (ancho completo): textarea, checkbox, radio largos, acceptance, submit.
+- Nombres de campo en kebab-case y estándar: `full-name` (o `first-name`/`last-name`), `your-email`, `phone`, `your-message`, `zip`, `make`, `model`, `boat-year`.
+- **Nombres prohibidos**: los reservados de WordPress (`year`, `name`, `day`, `month`, `m`, `p`, `page`, `author`, `cat`, `tag`, `s`, `order`, `type`, `title`, `status`, `date`, …). CF7 marca "Unavailable names … are used for form controls". Usa prefijo: `boat-year`, `product-year`, `full-name`.
+- Tipos: `email*` correo, `tel` teléfono, `date`, `number`, `select … include_blank "A" "B"`, `radio … use_label_element "A" "B"`, `checkbox`, `acceptance` (consentimiento), `textarea`, `file` (adjuntos: también va en `attachments` del mail).
+- Si el sitio ya tiene otros forms con otro formato, copia el de ese sitio.
+
+## mail.json
+```json
+{
+  "active": true,
+  "subject": "[_site_title] — Form Title",
+  "sender": "[_site_title] <website@HOST-DEL-SITIO>",
+  "recipient": "[_site_admin_email]",
+  "body": "Contact Info\nFull Name — [full-name]\nPhone — [phone]\n\nMessage\nComments — [your-message]\n\nSent from [_site_title] ([_site_url]).",
+  "additional_headers": "Reply-To: [your-email]",
+  "attachments": "",
+  "use_html": false,
+  "exclude_blank": true
+}
+```
+- Cuerpo agrupado igual que el form: título de sección, luego `Label — [campo]`.
+- **Todo campo del form aparece en el mail y viceversa.** Si cambias un label en el form, cámbialo también en el mail.
+- `sender` con el dominio del propio sitio (si no, el correo cae en spam). `recipient` = el correo que dé el cliente, o `[_site_admin_email]`.
+
+## Shortcode en la página
+- Form nuevo (todavía sin id): `[contact-form-7 title="Form Title"]`. El `title` debe ser **exactamente** el que WP Sync le pondrá: el nombre de la carpeta en Title Case (`refer-a-friend` → "Refer A Friend", `sea-doo-info-request` → "Sea Doo Info Request"; los guiones se vuelven espacios).
+- Cuando el usuario lo sube, WP Sync muestra el id (también queda en `.wpsync/state.json` → `items["forms/<slug>/form.html"].id`, ej. `2951:form`) → cambiar a `[contact-form-7 id="2951" title="Form Title"]` y volver a subir la página.
+- Va dentro del grupo `internal-shortcode-v2` (ver [[bloques-gutenberg]]), precedido de un `h2`.
+- **Página en modo custom**: el mismo wrapper va dentro del `wp:html` para que tome el estilo global de `.form-wrapper`:
+  ```html
+  <div class="wp-block-group internal-shortcode-v2 mi-form"><div class="internal-page__shortcode">[contact-form-7 id="…" title="…"]</div></div>
+  ```
+  y en el `<style>` de la página: `.mi-form { padding: 0 }` (el CSS adicional pone `padding-bottom` a todo `.wp-block-group`), `.mi-form .internal-page__shortcode { margin: 0 }` y `.mi-form .form-wrapper__field p { text-align: left }` (el tema centra los `<p>` en móvil). Sácalo de cualquier contenedor con estilos propios de títulos/párrafos de la página.
+
+## Forms embebidos de Zoho → CF7
+- La página pública del form (`https://forms.zohopublic.com/<cuenta>/form/<Nombre>/formperma/<id>`) se puede descargar con un script.
+- Campos: `[elname=livefield-elem]` con `compname`, `mandatory="true"` (requerido), `fldtype` (1 text, 2 textarea, 3 number, 5 date, 7 name → first/last, 8 address → street/city/state/zip, 9 email, 11 phone, 12 select, 14 checkbox, 18 casilla tipo "acepto", 19 file, 25 firma, 34 términos, 52 heading). Label en `label.fieldlabel`; título y descripción en `.headerCont h2` / `.zfDesText`. Ignora `Grid*` y `Divider*` (solo layout).
+- Forms con los mismos campos en varias páginas → **un solo** form CF7; el asunto del mail con `[_post_title]` para saber de qué página vino.
+- Firma (pad para dibujar) no existe en CF7 → `[text* signature]` "Signature (type your full name)" + `[date* signature-date]`.
+- Contratos/términos → texto dentro de `<div class="form-wrapper__terms">` (caja con scroll en el CSS de la página) + `[acceptance …] Acepto … [/acceptance]`.
+- "Stay in the loop" / newsletter → `[acceptance nombre optional] texto [/acceptance]`.
+- Opciones con comillas rectas (`"In & Out"`) → comillas tipográficas; CF7 no acepta `"` dentro de una opción.
+- Adjuntos (`file`) también en `attachments` del mail.
+
+## Estandarizar un form existente
+- **No cambies los nombres de campo** (`[text* full-name]`): integraciones y el mail dependen de ellos.
+- Solo arregla markup, labels, secciones y mail al estándar. Di al usuario qué cambiaste.
+
+## Textos de dealers de botes / motos / etc.
+Adapta los labels al giro: "Vehicle" → "Boat" en dealers de botes. En botes el número de serie es **HIN** (no VIN), pero no lo cambies sin que lo pidan.
