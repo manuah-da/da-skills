@@ -35,14 +35,18 @@ en el panel **Control de código fuente** y súbelo con una contraseña de aplic
 
 ## Desarrollo
 
+Desde esta carpeta (`extension/`):
+
 ```
 npm test                 # todas las pruebas (WordPress simulado)
-npm run package          # genera dist/wp-sync-<versión>.vsix
-code --install-extension dist/wp-sync-<versión>.vsix --force
+npm run package          # genera wp-sync.vsix (se sube al repo: es el que instala el equipo)
+code --install-extension wp-sync.vsix --force
 ```
 
-Antes de empaquetar, sube `version` en `package.json`. Para el equipo: compartir el `.vsix` de `dist/`.
+Antes de empaquetar, sube `version` en `package.json`. Después de instalar, VS Code pide recargar la ventana.
 
 - `src/core.js` — motor: API de WordPress, traer/subir, conflictos, menús, widgets, CF7.
 - `src/extension.js` — interfaz de VS Code: panel, comandos, avisos, credenciales.
+- `src/optimize.js` — reglas de medios: conversión a WebP, límite de videos, limpieza de `media/`.
 - `src/preview.js` — vista previa local con el tema real.
+- `postman/` — colección de la API REST de WordPress para probar a mano (sin credenciales).

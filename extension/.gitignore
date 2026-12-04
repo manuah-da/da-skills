@@ -1,2 +1,5 @@
 node_modules/
+dist/
+# el .vsix vigente se sube para instalarlo sin compilar: code --install-extension extension/wp-sync.vsix
 *.vsix
+!/wp-sync.vsix

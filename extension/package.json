@@ -299,6 +299,6 @@
     },
     "scripts": {
         "test": "node test/run.js",
-        "package": "npx --yes @vscode/vsce@3.2.1 package --allow-missing-repository --skip-license -o dist/"
+        "package": "npx --yes @vscode/vsce@3.2.1 package --allow-missing-repository --skip-license -o wp-sync.vsix"
     }
 }
