@@ -1,0 +1,304 @@
+{
+    "name": "wp-sync",
+    "displayName": "WP Sync",
+    "description": "Trae páginas, entradas, bloques y plantillas de WordPress a una carpeta, muestra los cambios como control de versiones y súbelos con una contraseña de aplicación.",
+    "version": "0.10.5",
+    "publisher": "local",
+    "license": "UNLICENSED",
+    "engines": {
+        "vscode": "^1.90.0"
+    },
+    "categories": [
+        "SCM Providers",
+        "Other"
+    ],
+    "main": "./src/extension.js",
+    "activationEvents": [
+        "workspaceContains:**/.wpsync/config.json"
+    ],
+    "contributes": {
+        "commands": [
+            {
+                "command": "wpsync.connect",
+                "title": "Conectar sitio WordPress",
+                "category": "WP Sync",
+                "icon": "$(plug)"
+            },
+            {
+                "command": "wpsync.pull",
+                "title": "Traer cambios del sitio",
+                "category": "WP Sync",
+                "icon": "$(cloud-download)"
+            },
+            {
+                "command": "wpsync.push",
+                "title": "Subir todos los cambios",
+                "category": "WP Sync",
+                "icon": "$(cloud-upload)"
+            },
+            {
+                "command": "wpsync.pushFile",
+                "title": "Subir este archivo",
+                "category": "WP Sync",
+                "icon": "$(cloud-upload)"
+            },
+            {
+                "command": "wpsync.discard",
+                "title": "Descartar cambios locales",
+                "category": "WP Sync",
+                "icon": "$(discard)"
+            },
+            {
+                "command": "wpsync.refresh",
+                "title": "Actualizar lista de cambios",
+                "category": "WP Sync",
+                "icon": "$(refresh)"
+            },
+            {
+                "command": "wpsync.openOnSite",
+                "title": "Ver en el sitio",
+                "category": "WP Sync",
+                "icon": "$(globe)"
+            },
+            {
+                "command": "wpsync.openInAdmin",
+                "title": "Abrir en el editor de WordPress",
+                "category": "WP Sync",
+                "icon": "$(edit)"
+            },
+            {
+                "command": "wpsync.updateCredentials",
+                "title": "Cambiar credenciales",
+                "category": "WP Sync",
+                "icon": "$(key)"
+            },
+            {
+                "command": "wpsync.disconnect",
+                "title": "Olvidar credenciales del sitio",
+                "category": "WP Sync"
+            },
+            {
+                "command": "wpsync.showLog",
+                "title": "Ver registro",
+                "category": "WP Sync",
+                "icon": "$(output)"
+            },
+            {
+                "command": "wpsync.uploadMedia",
+                "title": "Subir medios a WordPress (imágenes, videos, PDF…)",
+                "category": "WP Sync",
+                "icon": "$(cloud-upload)"
+            },
+            {
+                "command": "wpsync.pullLatest",
+                "title": "Traer lo más reciente (stg/prd)",
+                "category": "WP Sync",
+                "icon": "$(git-compare)"
+            },
+            {
+                "command": "wpsync.configureTypes",
+                "title": "Elegir qué sincronizar (páginas, widgets, CSS…)",
+                "category": "WP Sync",
+                "icon": "$(checklist)"
+            },
+            {
+                "command": "wpsync.preview",
+                "title": "Vista previa en el tema del sitio",
+                "category": "WP Sync",
+                "icon": "$(eye)"
+            },
+            {
+                "command": "wpsync.previewExternal",
+                "title": "Vista previa en el navegador",
+                "category": "WP Sync",
+                "icon": "$(link-external)"
+            },
+            {
+                "command": "wpsync.pullFolder",
+                "title": "Traer cambios del sitio",
+                "category": "WP Sync",
+                "icon": "$(cloud-download)"
+            }
+        ],
+        "menus": {
+            "scm/title": [
+                {
+                    "command": "wpsync.pull",
+                    "when": "scmProvider == wpsync",
+                    "group": "navigation@1"
+                },
+                {
+                    "command": "wpsync.push",
+                    "when": "scmProvider == wpsync",
+                    "group": "navigation@2"
+                },
+                {
+                    "command": "wpsync.refresh",
+                    "when": "scmProvider == wpsync",
+                    "group": "navigation@3"
+                },
+                {
+                    "command": "wpsync.connect",
+                    "when": "scmProvider == wpsync",
+                    "group": "wpsync@1"
+                },
+                {
+                    "command": "wpsync.updateCredentials",
+                    "when": "scmProvider == wpsync",
+                    "group": "wpsync@2"
+                },
+                {
+                    "command": "wpsync.disconnect",
+                    "when": "scmProvider == wpsync",
+                    "group": "wpsync@3"
+                },
+                {
+                    "command": "wpsync.showLog",
+                    "when": "scmProvider == wpsync",
+                    "group": "wpsync@4"
+                },
+                {
+                    "command": "wpsync.uploadMedia",
+                    "when": "scmProvider == wpsync",
+                    "group": "wpsync@0"
+                },
+                {
+                    "command": "wpsync.pullLatest",
+                    "when": "scmProvider == wpsync",
+                    "group": "navigation@0"
+                },
+                {
+                    "command": "wpsync.configureTypes",
+                    "when": "scmProvider == wpsync",
+                    "group": "wpsync@1"
+                }
+            ],
+            "scm/resourceGroup/context": [
+                {
+                    "command": "wpsync.push",
+                    "when": "scmProvider == wpsync",
+                    "group": "inline"
+                }
+            ],
+            "scm/resourceState/context": [
+                {
+                    "command": "wpsync.discard",
+                    "when": "scmProvider == wpsync",
+                    "group": "inline@1"
+                },
+                {
+                    "command": "wpsync.pushFile",
+                    "when": "scmProvider == wpsync && scmResourceState != deleted",
+                    "group": "inline@2"
+                },
+                {
+                    "command": "wpsync.pushFile",
+                    "when": "scmProvider == wpsync && scmResourceState != deleted",
+                    "group": "1_sync@1"
+                },
+                {
+                    "command": "wpsync.discard",
+                    "when": "scmProvider == wpsync",
+                    "group": "1_sync@2"
+                },
+                {
+                    "command": "wpsync.openOnSite",
+                    "when": "scmProvider == wpsync && scmResourceState != added",
+                    "group": "2_open@1"
+                },
+                {
+                    "command": "wpsync.openInAdmin",
+                    "when": "scmProvider == wpsync && scmResourceState != added",
+                    "group": "2_open@2"
+                },
+                {
+                    "command": "wpsync.preview",
+                    "when": "scmProvider == wpsync && scmResourceState != deleted",
+                    "group": "2_open@0"
+                }
+            ],
+            "explorer/context": [
+                {
+                    "command": "wpsync.pullFolder",
+                    "when": "wpsync.hasSite && explorerResourceIsFolder",
+                    "group": "7_wpsync@0"
+                },
+                {
+                    "command": "wpsync.pushFile",
+                    "when": "wpsync.hasSite && resourceExtname =~ /^.(html|json)$/",
+                    "group": "7_wpsync@1"
+                },
+                {
+                    "command": "wpsync.openOnSite",
+                    "when": "wpsync.hasSite && resourceExtname =~ /^.(html|json)$/",
+                    "group": "7_wpsync@2"
+                },
+                {
+                    "command": "wpsync.openInAdmin",
+                    "when": "wpsync.hasSite && resourceExtname =~ /^.(html|json)$/",
+                    "group": "7_wpsync@3"
+                },
+                {
+                    "command": "wpsync.uploadMedia",
+                    "when": "wpsync.hasSite && (explorerResourceIsFolder || resourceExtname =~ /^\\.(webp|png|jpe?g|gif|avif|svg|ico|mp4|webm|mp3|pdf)$/i)",
+                    "group": "7_wpsync@4"
+                },
+                {
+                    "command": "wpsync.preview",
+                    "when": "wpsync.hasSite && resourceExtname == .html",
+                    "group": "7_wpsync@0"
+                },
+                {
+                    "command": "wpsync.previewExternal",
+                    "when": "wpsync.hasSite && resourceExtname == .html",
+                    "group": "7_wpsync@0"
+                }
+            ],
+            "editor/title/context": [
+                {
+                    "command": "wpsync.pushFile",
+                    "when": "wpsync.hasSite && resourceExtname =~ /^.(html|json)$/",
+                    "group": "7_wpsync@1"
+                },
+                {
+                    "command": "wpsync.preview",
+                    "when": "wpsync.hasSite && resourceExtname == .html",
+                    "group": "7_wpsync@2"
+                }
+            ],
+            "editor/title": [
+                {
+                    "command": "wpsync.preview",
+                    "when": "wpsync.hasSite && resourceExtname == .html",
+                    "group": "navigation@1"
+                }
+            ],
+            "commandPalette": [
+                {
+                    "command": "wpsync.pullFolder",
+                    "when": "false"
+                }
+            ]
+        },
+        "viewsWelcome": [
+            {
+                "view": "scm",
+                "contents": "Trae las páginas de un sitio WordPress a esta carpeta y sube tus cambios.\n[Conectar sitio WordPress](command:wpsync.connect)"
+            }
+        ],
+        "configuration": {
+            "title": "WP Sync",
+            "properties": {
+                "wpsync.pushOnSave": {
+                    "type": "boolean",
+                    "default": false,
+                    "description": "Subir automáticamente al sitio cada vez que guardas un archivo ya existente en WordPress (sigue comprobando conflictos)."
+                }
+            }
+        }
+    },
+    "scripts": {
+        "test": "node test/run.js",
+        "package": "npx --yes @vscode/vsce@3.2.1 package --allow-missing-repository --skip-license -o dist/"
+    }
+}

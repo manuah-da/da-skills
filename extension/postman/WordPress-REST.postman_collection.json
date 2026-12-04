@@ -1,0 +1,1091 @@
+{
+  "info": {
+    "name": "WordPress REST (WP Sync)",
+    "description": "Endpoints de WordPress que usa WP Sync.\n\n1. Elige el entorno (arriba a la derecha).\n2. En el entorno llena `baseUrl`, `username` y `appPassword` (Users → Profile → Application Passwords).\n3. Las peticiones marcadas con ⚠️ modifican el sitio: úsalas en stg.\n\nTodas usan Basic Auth con la contraseña de aplicación (configurada en la colección).",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "auth": {
+    "type": "basic",
+    "basic": [
+      {
+        "key": "username",
+        "value": "{{username}}",
+        "type": "string"
+      },
+      {
+        "key": "password",
+        "value": "{{appPassword}}",
+        "type": "string"
+      }
+    ]
+  },
+  "variable": [
+    {
+      "key": "id",
+      "value": ""
+    }
+  ],
+  "item": [
+    {
+      "name": "General",
+      "description": "Información del sitio y del usuario.",
+      "item": [
+        {
+          "name": "Índice (rutas disponibles)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/wp-json/",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "wp-json",
+                ""
+              ],
+              "query": []
+            },
+            "description": "Público. Nombre del sitio y todas las rutas/namespaces (si aparece contact-form-7/v1, la API de CF7 está activa)."
+          }
+        },
+        {
+          "name": "Yo (probar credenciales)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/wp-json/wp/v2/users/me?context=edit&_fields=id,name,roles,capabilities",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "wp-json",
+                "wp",
+                "v2",
+                "users",
+                "me"
+              ],
+              "query": [
+                {
+                  "key": "context",
+                  "value": "edit"
+                },
+                {
+                  "key": "_fields",
+                  "value": "id,name,roles,capabilities"
+                }
+              ]
+            },
+            "description": "Si responde 401, la contraseña de aplicación o el usuario están mal."
+          }
+        },
+        {
+          "name": "Tipos de contenido",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/wp-json/wp/v2/types?context=edit",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "wp-json",
+                "wp",
+                "v2",
+                "types"
+              ],
+              "query": [
+                {
+                  "key": "context",
+                  "value": "edit"
+                }
+              ]
+            },
+            "description": ""
+          }
+        },
+        {
+          "name": "Ajustes del sitio",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/wp-json/wp/v2/settings",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "wp-json",
+                "wp",
+                "v2",
+                "settings"
+              ],
+              "query": []
+            },
+            "description": ""
+          }
+        }
+      ]
+    },
+    {
+      "name": "Páginas",
+      "description": "",
+      "item": [
+        {
+          "name": "Listar páginas",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/wp-json/wp/v2/pages?per_page=100&_fields=id,slug,status,title,link,parent,modified",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "wp-json",
+                "wp",
+                "v2",
+                "pages"
+              ],
+              "query": [
+                {
+                  "key": "per_page",
+                  "value": "100"
+                },
+                {
+                  "key": "status",
+                  "value": "any",
+                  "description": "Incluye borradores y privadas (requiere credenciales)",
+                  "disabled": true
+                },
+                {
+                  "key": "_fields",
+                  "value": "id,slug,status,title,link,parent,modified"
+                }
+              ]
+            },
+            "description": ""
+          }
+        },
+        {
+          "name": "Buscar página por slug",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/wp-json/wp/v2/pages?slug=service&context=edit",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "wp-json",
+                "wp",
+                "v2",
+                "pages"
+              ],
+              "query": [
+                {
+                  "key": "slug",
+                  "value": "service"
+                },
+                {
+                  "key": "context",
+                  "value": "edit"
+                }
+              ]
+            },
+            "description": ""
+          }
+        },
+        {
+          "name": "Ver página (contenido editable)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/wp-json/wp/v2/pages/{{id}}?context=edit",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "wp-json",
+                "wp",
+                "v2",
+                "pages",
+                "{{id}}"
+              ],
+              "query": [
+                {
+                  "key": "context",
+                  "value": "edit"
+                }
+              ]
+            },
+            "description": "content.raw = el HTML con comentarios de bloques (lo que WP Sync guarda en el .html). Pon el id en la variable `id` de la colección."
+          }
+        },
+        {
+          "name": "Crear página (borrador)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/wp-json/wp/v2/pages",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "wp-json",
+                "wp",
+                "v2",
+                "pages"
+              ],
+              "query": []
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"Página de prueba\",\n  \"slug\": \"pagina-de-prueba\",\n  \"status\": \"draft\",\n  \"content\": \"<!-- wp:paragraph --><p>Hola</p><!-- /wp:paragraph -->\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "⚠️ ESCRIBE EN EL SITIO. Crea un borrador."
+          }
+        },
+        {
+          "name": "Actualizar contenido de página",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/wp-json/wp/v2/pages/{{id}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "wp-json",
+                "wp",
+                "v2",
+                "pages",
+                "{{id}}"
+              ],
+              "query": []
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"content\": \"<!-- wp:paragraph --><p>Nuevo contenido</p><!-- /wp:paragraph -->\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "⚠️ ESCRIBE EN EL SITIO. Reemplaza el contenido completo."
+          }
+        },
+        {
+          "name": "Mandar página a la papelera",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/wp-json/wp/v2/pages/{{id}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "wp-json",
+                "wp",
+                "v2",
+                "pages",
+                "{{id}}"
+              ],
+              "query": []
+            },
+            "description": "⚠️ ESCRIBE EN EL SITIO. Va a la papelera (recuperable). Con ?force=true se borra definitivamente."
+          }
+        }
+      ]
+    },
+    {
+      "name": "Entradas (posts)",
+      "description": "",
+      "item": [
+        {
+          "name": "Listar entradas",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/wp-json/wp/v2/posts?per_page=100&_fields=id,slug,status,title,link,modified",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "wp-json",
+                "wp",
+                "v2",
+                "posts"
+              ],
+              "query": [
+                {
+                  "key": "per_page",
+                  "value": "100"
+                },
+                {
+                  "key": "status",
+                  "value": "any",
+                  "description": "Incluye borradores y privadas (requiere credenciales)",
+                  "disabled": true
+                },
+                {
+                  "key": "_fields",
+                  "value": "id,slug,status,title,link,modified"
+                }
+              ]
+            },
+            "description": ""
+          }
+        },
+        {
+          "name": "Ver entrada",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/wp-json/wp/v2/posts/{{id}}?context=edit",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "wp-json",
+                "wp",
+                "v2",
+                "posts",
+                "{{id}}"
+              ],
+              "query": [
+                {
+                  "key": "context",
+                  "value": "edit"
+                }
+              ]
+            },
+            "description": ""
+          }
+        }
+      ]
+    },
+    {
+      "name": "Patrones / bloques reutilizables",
+      "description": "",
+      "item": [
+        {
+          "name": "Listar patrones",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/wp-json/wp/v2/blocks?per_page=100&context=edit&_fields=id,slug,title,content",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "wp-json",
+                "wp",
+                "v2",
+                "blocks"
+              ],
+              "query": [
+                {
+                  "key": "per_page",
+                  "value": "100"
+                },
+                {
+                  "key": "context",
+                  "value": "edit"
+                },
+                {
+                  "key": "_fields",
+                  "value": "id,slug,title,content"
+                }
+              ]
+            },
+            "description": ""
+          }
+        },
+        {
+          "name": "Ver patrón",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/wp-json/wp/v2/blocks/{{id}}?context=edit",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "wp-json",
+                "wp",
+                "v2",
+                "blocks",
+                "{{id}}"
+              ],
+              "query": [
+                {
+                  "key": "context",
+                  "value": "edit"
+                }
+              ]
+            },
+            "description": ""
+          }
+        }
+      ]
+    },
+    {
+      "name": "Medios",
+      "description": "",
+      "item": [
+        {
+          "name": "Listar medios",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/wp-json/wp/v2/media?per_page=50&_fields=id,slug,mime_type,source_url,alt_text&media_type=image",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "wp-json",
+                "wp",
+                "v2",
+                "media"
+              ],
+              "query": [
+                {
+                  "key": "per_page",
+                  "value": "50"
+                },
+                {
+                  "key": "_fields",
+                  "value": "id,slug,mime_type,source_url,alt_text"
+                },
+                {
+                  "key": "media_type",
+                  "value": "image",
+                  "description": "image | video | application"
+                }
+              ]
+            },
+            "description": ""
+          }
+        },
+        {
+          "name": "Buscar medio por slug",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/wp-json/wp/v2/media?slug=hero-banner&_fields=id,slug,source_url",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "wp-json",
+                "wp",
+                "v2",
+                "media"
+              ],
+              "query": [
+                {
+                  "key": "slug",
+                  "value": "hero-banner"
+                },
+                {
+                  "key": "_fields",
+                  "value": "id,slug,source_url"
+                }
+              ]
+            },
+            "description": ""
+          }
+        },
+        {
+          "name": "Subir archivo",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Disposition",
+                "value": "attachment; filename=\"mi-imagen.webp\""
+              },
+              {
+                "key": "Content-Type",
+                "value": "image/webp"
+              }
+            ],
+            "body": {
+              "mode": "file",
+              "file": {
+                "src": ""
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/wp-json/wp/v2/media",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "wp-json",
+                "wp",
+                "v2",
+                "media"
+              ]
+            },
+            "description": "⚠️ ESCRIBE EN EL SITIO. En Body → binary elige el archivo; cambia filename y Content-Type para que coincidan (image/webp, image/png, application/pdf, video/mp4…)."
+          }
+        },
+        {
+          "name": "Cambiar texto alternativo",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/wp-json/wp/v2/media/{{id}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "wp-json",
+                "wp",
+                "v2",
+                "media",
+                "{{id}}"
+              ],
+              "query": []
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"alt_text\": \"Descripción de la imagen\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "⚠️ ESCRIBE EN EL SITIO. "
+          }
+        }
+      ]
+    },
+    {
+      "name": "Menús clásicos",
+      "description": "Appearance → Menus. Requieren credenciales.",
+      "item": [
+        {
+          "name": "Listar menús",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/wp-json/wp/v2/menus?context=edit",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "wp-json",
+                "wp",
+                "v2",
+                "menus"
+              ],
+              "query": [
+                {
+                  "key": "context",
+                  "value": "edit"
+                }
+              ]
+            },
+            "description": ""
+          }
+        },
+        {
+          "name": "Ubicaciones de menú",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/wp-json/wp/v2/menu-locations",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "wp-json",
+                "wp",
+                "v2",
+                "menu-locations"
+              ],
+              "query": []
+            },
+            "description": ""
+          }
+        },
+        {
+          "name": "Elementos de un menú",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/wp-json/wp/v2/menu-items?menus={{id}}&per_page=100&context=edit&_fields=id,title,url,type,object,object_id,parent,menu_order",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "wp-json",
+                "wp",
+                "v2",
+                "menu-items"
+              ],
+              "query": [
+                {
+                  "key": "menus",
+                  "value": "{{id}}"
+                },
+                {
+                  "key": "per_page",
+                  "value": "100"
+                },
+                {
+                  "key": "context",
+                  "value": "edit"
+                },
+                {
+                  "key": "_fields",
+                  "value": "id,title,url,type,object,object_id,parent,menu_order"
+                }
+              ]
+            },
+            "description": "Pon el id del menú en `id`."
+          }
+        },
+        {
+          "name": "Agregar link a un menú",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/wp-json/wp/v2/menu-items",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "wp-json",
+                "wp",
+                "v2",
+                "menu-items"
+              ],
+              "query": []
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"Specials\",\n  \"url\": \"/specials/\",\n  \"type\": \"custom\",\n  \"object\": \"custom\",\n  \"menus\": 0,\n  \"parent\": 0,\n  \"menu_order\": 99,\n  \"status\": \"publish\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "⚠️ ESCRIBE EN EL SITIO. Cambia `menus` por el id del menú. `parent` = id de otro elemento para hacerlo submenú."
+          }
+        },
+        {
+          "name": "Editar elemento de menú",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/wp-json/wp/v2/menu-items/{{id}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "wp-json",
+                "wp",
+                "v2",
+                "menu-items",
+                "{{id}}"
+              ],
+              "query": []
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"Nuevo texto\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "⚠️ ESCRIBE EN EL SITIO. "
+          }
+        },
+        {
+          "name": "Quitar elemento de menú",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/wp-json/wp/v2/menu-items/{{id}}?force=true",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "wp-json",
+                "wp",
+                "v2",
+                "menu-items",
+                "{{id}}"
+              ],
+              "query": [
+                {
+                  "key": "force",
+                  "value": "true"
+                }
+              ]
+            },
+            "description": "⚠️ ESCRIBE EN EL SITIO. Borra el elemento del menú (no la página)."
+          }
+        }
+      ]
+    },
+    {
+      "name": "Widgets",
+      "description": "Appearance → Widgets. Requieren credenciales.",
+      "item": [
+        {
+          "name": "Áreas de widgets (sidebars)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/wp-json/wp/v2/sidebars",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "wp-json",
+                "wp",
+                "v2",
+                "sidebars"
+              ],
+              "query": []
+            },
+            "description": ""
+          }
+        },
+        {
+          "name": "Listar widgets",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/wp-json/wp/v2/widgets?context=edit",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "wp-json",
+                "wp",
+                "v2",
+                "widgets"
+              ],
+              "query": [
+                {
+                  "key": "context",
+                  "value": "edit"
+                }
+              ]
+            },
+            "description": ""
+          }
+        },
+        {
+          "name": "Ver widget",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/wp-json/wp/v2/widgets/{{id}}?context=edit",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "wp-json",
+                "wp",
+                "v2",
+                "widgets",
+                "{{id}}"
+              ],
+              "query": [
+                {
+                  "key": "context",
+                  "value": "edit"
+                }
+              ]
+            },
+            "description": "El id es texto, por ejemplo block-9 o nav_menu-2."
+          }
+        },
+        {
+          "name": "Editar widget de bloque",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/wp-json/wp/v2/widgets/{{id}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "wp-json",
+                "wp",
+                "v2",
+                "widgets",
+                "{{id}}"
+              ],
+              "query": []
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"instance\": {\n    \"raw\": {\n      \"content\": \"<!-- wp:heading --><h2>Quick Links</h2><!-- /wp:heading -->\"\n    }\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "⚠️ ESCRIBE EN EL SITIO. "
+          }
+        }
+      ]
+    },
+    {
+      "name": "Contact Form 7",
+      "description": "Requieren credenciales. En POST siempre manda \"context\": \"save\" (sin eso CF7 solo valida y no guarda).",
+      "item": [
+        {
+          "name": "Listar formularios",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/wp-json/contact-form-7/v1/contact-forms?per_page=100",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "wp-json",
+                "contact-form-7",
+                "v1",
+                "contact-forms"
+              ],
+              "query": [
+                {
+                  "key": "per_page",
+                  "value": "100"
+                }
+              ]
+            },
+            "description": ""
+          }
+        },
+        {
+          "name": "Ver formulario",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/wp-json/contact-form-7/v1/contact-forms/{{id}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "wp-json",
+                "contact-form-7",
+                "v1",
+                "contact-forms",
+                "{{id}}"
+              ],
+              "query": []
+            },
+            "description": "properties.form.content = el formulario; mail, mail_2, messages, additional_settings.content."
+          }
+        },
+        {
+          "name": "Crear formulario",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/wp-json/contact-form-7/v1/contact-forms",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "wp-json",
+                "contact-form-7",
+                "v1",
+                "contact-forms"
+              ],
+              "query": []
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"context\": \"save\",\n  \"title\": \"Formulario de prueba\",\n  \"form\": \"[text* your-name]\\n[email* your-email]\\n[submit \\\"Send\\\"]\",\n  \"mail\": {\n    \"subject\": \"Nuevo mensaje\",\n    \"sender\": \"[_site_title] <wordpress@example.com>\",\n    \"recipient\": \"[_site_admin_email]\",\n    \"body\": \"De: [your-name] [your-email]\",\n    \"use_html\": false\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "⚠️ ESCRIBE EN EL SITIO. "
+          }
+        },
+        {
+          "name": "Editar solo el formulario",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/wp-json/contact-form-7/v1/contact-forms/{{id}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "wp-json",
+                "contact-form-7",
+                "v1",
+                "contact-forms",
+                "{{id}}"
+              ],
+              "query": []
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"context\": \"save\",\n  \"form\": \"[text* your-name]\\n[submit \\\"Send\\\"]\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "⚠️ ESCRIBE EN EL SITIO. Solo cambia la parte que mandes (form, mail, mail_2, messages, additional_settings)."
+          }
+        },
+        {
+          "name": "Probar cambios sin guardar (dry run)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/wp-json/contact-form-7/v1/contact-forms/{{id}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "wp-json",
+                "contact-form-7",
+                "v1",
+                "contact-forms",
+                "{{id}}"
+              ],
+              "query": []
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"form\": \"[text* your-name]\\n[submit \\\"Send\\\"]\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "Sin \"context\": \"save\" no guarda nada: sirve para ver config_errors antes."
+          }
+        },
+        {
+          "name": "Borrar formulario",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/wp-json/contact-form-7/v1/contact-forms/{{id}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "wp-json",
+                "contact-form-7",
+                "v1",
+                "contact-forms",
+                "{{id}}"
+              ],
+              "query": []
+            },
+            "description": "⚠️ ESCRIBE EN EL SITIO. Borrado definitivo."
+          }
+        }
+      ]
+    }
+  ]
+}
