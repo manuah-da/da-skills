@@ -1,7 +1,7 @@
 # Páginas internas
 
 ## Estructura (wrapper del sitio)
-Todas las páginas internas usan el mismo esqueleto (`templates/page-blocks.html`, `templates/page-custom.html`):
+Todas las páginas internas usan el mismo esqueleto (`docs/templates/page-blocks.html`, `docs/templates/page-custom.html`):
 
 ```
 wp:group  "internal-v2" (metadata name "InternalPage", patternName core/block/594)   ← NO TOCAR
@@ -13,7 +13,7 @@ wp:group  "internal-v2" (metadata name "InternalPage", patternName core/block/59
 └─ (solo custom) wp:column "internal-page__cta-row container" → botón Contact Us     ← cambiar texto/link si aplica
 ```
 
-### Modo custom (`templates/page-custom.html`): plantilla FIJA
+### Modo custom (`docs/templates/page-custom.html`): plantilla FIJA
 - Del archivo solo cambian dos cosas: el **texto del h1** (`{{PAGE_TITLE}}`) y **lo que va entre `<!-- wp:html -->` y `<!-- /wp:html -->`** (`{{CUSTOM_HTML}}`). Ahí se agrega o quita todo: HTML, `<style>`, `<script>`.
 - Todo lo demás se queda **idéntico**: grupo y sus clases (`internal-v2 wickham-page-template`), `patternName`, heading centrado, columnas y la fila del botón **Contact Us**. No se agregan clases ni bloques fuera del `wp:html`.
 - Como no se puede agregar clase al grupo, el CSS se limita a un div propio dentro del `wp:html`: `<div class="specials-page">…</div>` y selectores `.specials-page …`.

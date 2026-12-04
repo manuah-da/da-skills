@@ -12,7 +12,7 @@ urls.txt ──► site-scrape ──► scrape/ (contenido limpio, imágenes, f
                    usuario: WP Sync → Subir medios / Subir todos los cambios
 ```
 
-- Páginas: herramienta `site-scrape`, en la carpeta `tools/` del proyecto (ver su `README.md`).
+- Páginas: herramienta `tools/site-scrape/` de este repo (ver su `README.md`).
 - Blog completo (posts con fecha, categoría, imagen destacada): [[posts-bulk]]. Si son pocos posts, también sirve este flujo dejándolos en `posts/`.
 
 ## 1. Scrape (script, sin IA)
@@ -68,7 +68,8 @@ Para cada página, en orden, siguiendo [[paginas]], [[bloques-gutenberg]], [[css
 4. `[[FORM form-N]]` → heading + grupo `internal-shortcode-v2` con `[contact-form-7 title="<Título del form>"]`.
 5. `[[EMBED video …]]` → bloque embed de YouTube/Vimeo; `[[EMBED map …]]` → `wp:html` con iframe; `[[BACKGROUND …]]` → normalmente se ignora (o imagen en columnas si aporta).
 6. Layout: texto + imagen en columnas, sin huecos (ver [[paginas]]).
-7. Lleva una lista de avance (página → hecha) para poder seguir si se corta la sesión: `_scrape/avance.md`.
+7. Links a inventario del sitio viejo (`/--inventory?category=atv`, `?make=polaris`, etc.) → `/inventory/` **sin filtros** (los filtros los configura el usuario). Excepción: si la tarjeta o el menú da un link con filtro explícito, cópialo tal cual.
+8. Lleva una lista de avance (página → hecha) para poder seguir si se corta la sesión: `_scrape/avance.md`.
 
 Forms: por cada form del plan crea `forms/<slug>/` con los 5 archivos ([[formularios]]), labels del form original, nombres de campo estándar.
 

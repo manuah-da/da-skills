@@ -110,4 +110,4 @@ Consecuencias:
 5. Sin `display:none` sobre elementos de terceros sin preguntar (widgets de chat, `#transax-widget`, etc.).
 6. Antes de entregar, revisar en el navegador: menú con submenú abierto, el item actual, de 960 a 1300px (donde el hijo achica paddings y logo), menú móvil abierto y footer a ≤767px.
 
-Ver también: `notas/css-js.md` (convenciones generales) y `notas/wp-sync.md` (menús, widgets, CSS adicional).
+Ver también: [[css-js]] (convenciones generales) y [[wp-sync]] (menús, widgets, CSS adicional).

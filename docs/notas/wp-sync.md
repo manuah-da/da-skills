@@ -1,6 +1,6 @@
 # WP Sync
 
-Extensión de VS Code (repo github.com/manuah-da/wp-sync) que trae y sube contenido de WordPress con una **contraseña de aplicación** (Users → Profile → Application Passwords). Las credenciales se guardan en VS Code, nunca en archivos.
+Extensión de VS Code (código e instalable en `extension/` de este repo) que trae y sube contenido de WordPress con una **contraseña de aplicación** (Users → Profile → Application Passwords). Las credenciales se guardan en VS Code, nunca en archivos.
 
 ## Carpeta de un sitio
 Cada sitio/entorno es una carpeta, por ejemplo `Water Werks Boat Sales/stg/`:

@@ -1,6 +1,6 @@
 # Formularios (Contact Form 7)
 
-Cada formulario es una carpeta `forms/<slug>/` con **5 archivos** (plantillas en `templates/form/`):
+Cada formulario es una carpeta `forms/<slug>/` con **5 archivos** (plantillas en `docs/templates/form/`):
 
 | Archivo | Pestaña en CF7 | Contenido |
 |---|---|---|

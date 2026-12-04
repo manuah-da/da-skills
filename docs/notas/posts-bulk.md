@@ -2,7 +2,7 @@
 
 Herramienta para migrar **todos los artículos de un blog** de otro sitio a WordPress como **Posts (entradas)**. Para páginas y formularios sueltos usa [[paginas]] / la skill `wp-sync-pages`.
 
-- Ubicación: `tools/wp-post-bulk` del proyecto (portátil: se copia completa a otro proyecto).
+- Ubicación: `tools/wp-post-bulk/` de este repo.
 - Docs propias: `README.md` y `PARA-CLAUDE.md` de esa carpeta. Léelas antes de tocarla.
 - Requiere Node 20+. Dependencias: `cheerio` (leer HTML) y `sharp` (WebP). `npm ci` la primera vez.
 
