@@ -23,7 +23,26 @@ el compilador de SCSS sigue funcionando igual. Tus sitios de WP Sync y el `style
 | `urls.txt` | Lista de URLs de la migración en curso (la usa `tools/site-scrape`). |
 | `template-block-editor.html`, `template-html.html` | Páginas de ejemplo para copiar a mano (modo bloques / modo custom). |
 
-## Instalación (una sola vez)
+## Instalar con Claude (lo más fácil)
+
+**Antes, tú:**
+1. Acepta la invitación al repo en GitHub (llega a tu correo).
+2. Ten instalados Git, Node 20 o más nuevo y VS Code.
+
+**Luego** abre Claude Code en tu carpeta de xampp (`C:\xampp\htdocs\compilers\aristyles\<tu-nombre>`) y pégale:
+
+> Conecta esta carpeta al repo https://github.com/manuah-da/da-skills (git init, remote, pull a main; si ya existen styles.scss, urls.txt o template-*.html, renómbralos antes agregando -mio) y luego sigue el LEEME.md para instalar todo.
+
+Claude descarga el repo sin perder tus archivos, instala la extensión y prepara las herramientas. **Tú solo:**
+- Inicias sesión en GitHub si se abre la ventana del navegador (en el primer `git pull`).
+- Apruebas los comandos que Claude te pida.
+- Recargas VS Code cuando lo pida (después de instalar la extensión).
+- Al terminar, **cierras y vuelves a abrir Claude Code** en la carpeta: así carga `CLAUDE.md` y la skill.
+
+Después, por cada sitio: crea tu contraseña de aplicación en WordPress y escríbela en **WP Sync: Conectar sitio**
+(nunca pasa por Claude). Opcional: abrir `docs` en Obsidian, y Claude in Chrome si vas a leer tarjetas de Trello.
+
+## Instalación a mano (si no usas Claude)
 
 1. Pide acceso al repo (es privado): https://github.com/manuah-da/da-skills
 2. Si en tu carpeta de xampp (`C:\xampp\htdocs\compilers\aristyles\<tu-nombre>`) ya tienes `styles.scss`, `urls.txt`,
