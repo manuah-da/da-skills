@@ -1,0 +1,12 @@
+{
+  "source": { "listingUrl": "https://www.floridarvsgeorgia.com/blog/", "api": "https://www.floridarvsgeorgia.com/blog/wp-json/wp/v2/posts" },
+  "siteUrl": "https://floridarvsstg.wpenginepowered.com",
+  "adapter": "adapter.cjs",
+  "contentDir": "posts",
+  "manifest": "manifest.json",
+  "checkpoint": ".upload-state.json",
+  "mediaPrefix": "blog",
+  "categorySlugs": ["blog"],
+  "newStatus": "draft",
+  "existingMode": "skip"
+}

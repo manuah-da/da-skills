@@ -1,0 +1,12 @@
+{
+  "source": { "listingUrl": "https://www.sissonstore.com/blog", "export": "source/sisson-export.json" },
+  "siteUrl": "https://sissonschaistg.wpenginepowered.com",
+  "adapter": "adapter.cjs",
+  "contentDir": "posts",
+  "manifest": "manifest.json",
+  "checkpoint": ".upload-state.json",
+  "mediaPrefix": "blog",
+  "categorySlugs": ["blog"],
+  "newStatus": "draft",
+  "existingMode": "skip"
+}

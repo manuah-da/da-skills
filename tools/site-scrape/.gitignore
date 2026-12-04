@@ -1,0 +1,4 @@
+node_modules/
+scrape/
+urls.txt
+test/out/

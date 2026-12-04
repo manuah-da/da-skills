@@ -1,0 +1,14 @@
+{
+  "name": "site-scrape",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Scrapes pages (without header/footer) into AI-ready content, images and form descriptions",
+  "engines": { "node": ">=20" },
+  "scripts": {
+    "scrape": "node scrape.cjs",
+    "test": "node test/run.cjs"
+  },
+  "dependencies": {
+    "cheerio": "1.0.0"
+  }
+}

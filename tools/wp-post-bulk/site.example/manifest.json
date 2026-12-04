@@ -1,0 +1,13 @@
+[
+  {
+    "slug": "example-post",
+    "title": "Example post",
+    "sourceUrl": "https://source.example/blog/example-post/",
+    "excerpt": "A portable example article.",
+    "date": "2026-01-02T10:00:00",
+    "htmlFile": "index.html",
+    "featuredImage": null,
+    "images": [],
+    "blockCount": 3
+  }
+]

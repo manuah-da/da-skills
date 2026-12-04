@@ -1,0 +1,10 @@
+node_modules/
+# Carpetas de cada sitio (site/, site-<cliente>/): el contenido del cliente no se sube.
+# Solo se guardan adapter.cjs y config.json como ejemplo para el siguiente sitio.
+/site/*
+/site-*/*
+!/site/adapter.cjs
+!/site/config.json
+!/site/export-from-browser.js
+!/site-*/adapter.cjs
+!/site-*/config.json

@@ -1,0 +1,12 @@
+{
+  "source": { "listingUrl": "https://anchormarine.com/blogs/blog", "export": "source/anchor-blog.json" },
+  "siteUrl": "https://anchormarinstg.wpenginepowered.com",
+  "adapter": "adapter.cjs",
+  "contentDir": "posts",
+  "manifest": "manifest.json",
+  "checkpoint": ".upload-state.json",
+  "mediaPrefix": "blog",
+  "categorySlugs": ["blog"],
+  "newStatus": "draft",
+  "existingMode": "skip"
+}
