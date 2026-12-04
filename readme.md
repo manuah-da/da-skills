@@ -23,6 +23,14 @@ en el panel **Control de código fuente** y súbelo con una contraseña de aplic
 - Avisa si un `<script>` en línea contiene `&` (WordPress lo convierte en `&#038;`).
 - La contraseña se guarda en el almacén seguro de VS Code, nunca en la carpeta.
   `.wpsync/` guarda la configuración, el estado y la copia base de cada archivo.
+- **Medios**: pon tus archivos en `<sitio>/<env>/media/` y usa **Subir medios** (clic derecho en el archivo o carpeta).
+  PNG/JPG/BMP se convierten a **WebP** (máx. 1920px de ancho; el original va a la Papelera); WebP más anchos se reducen
+  (el original también va a la Papelera). Si ya existe `foto.webp`, el nuevo se llama `foto-1.webp`; nunca se sobrescribe nada.
+  GIF, SVG, PDF, Word, Excel, PowerPoint, CSV, ZIP y videos se suben tal cual. Videos de más de **10 MB** no se suben.
+  Las páginas que apuntaban a `/wp-content/uploads/AAAA/MM/foto.png` quedan apuntando al WebP subido.
+  Al terminar, los archivos de `media/` que ya están en la biblioteca (subidos o que ya estaban) van a la **Papelera**,
+  junto con las subcarpetas que queden vacías; así `media/` no se llena. Los que fallan o no se suben se quedan.
+  Archivos fuera de `media/` nunca se borran.
 - Opción `wpsync.pushOnSave`: subir al guardar.
 
 ## Desarrollo

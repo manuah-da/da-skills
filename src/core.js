@@ -10,6 +10,17 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
+// REST calls identify honestly: some Cloudflare setups block a "Chrome" UA that isn't a real browser (403).
+const API_UA = 'WP-Sync/1.0 (WordPress REST client)';
+const RATE_LIMIT_MSG = 'El sitio está limitando las peticiones (HTTP 429 Too Many Requests). Espera unos minutos y vuelve a intentar.';
+const RATE_LIMIT_RETRIES = 2;
+// Retry-After (seconds) if the server sends it, else 5s then 10s; never more than 15s per wait.
+const retryDelay = (res, attempt) => {
+  const header = res.headers.get('retry-after');
+  const after = header === null ? NaN : Number(header);
+  const secs = Number.isFinite(after) && after >= 0 ? after : 5 * (attempt + 1);
+  return Math.min(secs, 15) * 1000;
+};
 const META_DIR = '.wpsync';
 const EXCLUDED_TYPES = new Set(['attachment', 'nav_menu_item', 'wp_global_styles', 'wp_font_family', 'wp_font_face']);
 const TEMPLATE_TYPES = new Set(['wp_template', 'wp_template_part']);
@@ -34,7 +45,12 @@ const FIELDS = 'id,slug,status,parent,title,modified,modified_gmt,content,link,t
 const MIME = {
   '.webp': 'image/webp', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.gif': 'image/gif',
   '.avif': 'image/avif', '.svg': 'image/svg+xml', '.ico': 'image/x-icon', '.mp4': 'video/mp4', '.webm': 'video/webm',
-  '.mp3': 'audio/mpeg', '.pdf': 'application/pdf',
+  '.mov': 'video/quicktime', '.m4v': 'video/mp4', '.mp3': 'audio/mpeg', '.wav': 'audio/wav', '.bmp': 'image/bmp',
+  // documents (types WordPress accepts by default)
+  '.pdf': 'application/pdf', '.doc': 'application/msword', '.docx': 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  '.xls': 'application/vnd.ms-excel', '.xlsx': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  '.ppt': 'application/vnd.ms-powerpoint', '.pptx': 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+  '.csv': 'text/csv', '.txt': 'text/plain', '.zip': 'application/zip',
 };
 const isMediaFile = f => !!MIME[path.extname(f).toLowerCase()];
 // Same rules WordPress uses for an attachment slug from a file name (close enough for lookups).
@@ -75,10 +91,22 @@ function envOf(site) {
   return 'Prd';
 }
 
+// "trailerbossstg.wpenginepowered.com" and "www.trailerboss.com" -> "trailerboss" (same site, other env).
+function hostBase(site) {
+  const first = new URL(site).hostname.toLowerCase().split('.').filter(l => l !== 'www')[0] || 'site';
+  return first.replace(/[-_]?(stg|staging|dev|develop|test|prd|prod|production|live)$/, '').replace(/^(stg|staging|dev|test)[-_]/, '') || first;
+}
+
+// Same site with or without "www.": trailerboss.com == www.trailerboss.com, but not evil.com.
+const sameSite = (a, b) => String(a).toLowerCase().replace(/^www\./, '') === String(b).toLowerCase().replace(/^www\./, '');
+
+// Same folder whatever the spacing/case: "Trailer Boss" == "trailerboss" == "trailer-boss".
+const folderKey = name => String(name).toLowerCase().replace(/[^a-z0-9]/g, '');
+
 // Folder for a site: "<Site Name>/prd" or "<Site Name>/stg".
 function siteFolder(name, site) {
   let base = decodeEntities(name).replace(/[<>:"/\\|?*\x00-\x1f]/g, '').replace(/\s+/g, ' ').replace(/[. ]+$/, '').trim();
-  if (!base || /^(con|prn|aux|nul|com\d|lpt\d)$/i.test(base)) base = new URL(site).hostname.split('.').filter(l => l !== 'www')[0];
+  if (!base || /^(con|prn|aux|nul|com\d|lpt\d)$/i.test(base)) base = hostBase(site);
   return [base, envOf(site).toLowerCase()];
 }
 
@@ -105,6 +133,8 @@ class WpClient {
     this.site = normalizeSite(site);
     this.auth = 'Basic ' + Buffer.from(`${user}:${String(password).replace(/\s+/g, '')}`).toString('base64');
     this.restMode = null; // 'pretty' (/wp-json/) or 'query' (?rest_route=)
+    this.ua = API_UA;
+    this.hasCreds = !!user;
   }
 
   url(route, query) {
@@ -115,23 +145,49 @@ class WpClient {
 
   async detect() {
     if (this.restMode) return;
-    for (const mode of ['pretty', 'query']) {
+    const start = new URL(this.site);
+    let rateLimited = false;
+    let foreign = null;
+    probe: for (const ua of [API_UA, UA]) for (const mode of ['pretty', 'query']) {
       this.restMode = mode;
+      this.ua = ua;
       try {
-        const r = await fetch(this.url(''), { headers: { 'User-Agent': UA, Accept: 'application/json' } });
-        if (r.ok && (r.headers.get('content-type') || '').includes('json')) return;
+        // Credentials go along: some sites hide every route from guests (404 rest_no_route).
+        // fetch itself drops them if the request is redirected to another origin.
+        const r = await fetch(this.url(''), { headers: { 'User-Agent': ua, Accept: 'application/json', Authorization: this.auth }, signal: AbortSignal.timeout(20000) });
+        if (r.status === 429) rateLimited = true;
+        if (!(r.headers.get('content-type') || '').includes('json')) continue;
+        const end = new URL(r.url);
+        if (end.host !== start.host) {
+          // Only the same site with or without "www." (trailerboss.com -> www.trailerboss.com):
+          // the password must never follow a redirect to another domain.
+          if (!sameSite(end.hostname, start.hostname)) { foreign = end.host; break probe; }
+          // Talk to that host directly, otherwise the Authorization header is dropped on the redirect.
+          this.site = normalizeSite(`${start.protocol}//${end.host}${start.pathname}`);
+        }
+        return; // any JSON answer means WordPress REST is there (even 401/404 for hidden routes)
       } catch { /* try the next mode */ }
     }
     this.restMode = null;
+    this.ua = API_UA;
+    if (foreign) throw new WpError(`${this.site} redirige a otro dominio (${foreign}). Por seguridad no se envía la contraseña ahí: si ese es el sitio correcto, conéctate directamente a ${foreign}.`, 0, 'foreign_redirect');
+    if (rateLimited) throw new WpError(RATE_LIMIT_MSG, 429, 'rate_limited');
     throw new WpError(`No se encontró la API REST de WordPress en ${this.site}`);
   }
 
   // `body` is sent as JSON; `raw` (Buffer) is sent as-is with `headers` (used for media uploads).
   async request(route, { method = 'GET', query, body, raw, headers: extra } = {}) {
     await this.detect();
-    const headers = { Authorization: this.auth, 'User-Agent': UA, Accept: 'application/json', ...(extra || {}) };
+    const headers = { Authorization: this.auth, 'User-Agent': this.ua, Accept: 'application/json', ...(extra || {}) };
     if (body) headers['Content-Type'] = 'application/json';
-    const res = await fetch(this.url(route, query), { method, headers, body: raw || (body ? JSON.stringify(body) : undefined) });
+    let res;
+    for (let attempt = 0; ; attempt++) {
+      res = await fetch(this.url(route, query), { method, headers, body: raw || (body ? JSON.stringify(body) : undefined) });
+      if (res.status !== 429) break;
+      if (attempt >= RATE_LIMIT_RETRIES) throw new WpError(`${method} ${route}: ${RATE_LIMIT_MSG}`, 429, 'rate_limited');
+      await res.arrayBuffer().catch(() => {});
+      await new Promise(r => setTimeout(r, retryDelay(res, attempt)));
+    }
     const text = (await res.text()).replace(/^﻿/, '');
     let data = null;
     try { data = text ? JSON.parse(text) : null; } catch { /* not JSON */ }
@@ -143,10 +199,13 @@ class WpClient {
     return { data, headers: res.headers };
   }
 
-  // Public site info (no credentials): { name, description, url, home }.
+  // Site info: { name, description, url, home }. Credentials go along when we have them
+  // (some sites hide even the REST index from guests).
   async siteInfo() {
     await this.detect();
-    const r = await fetch(this.url('', { _fields: 'name,description,url,home' }), { headers: { 'User-Agent': UA, Accept: 'application/json' }, signal: AbortSignal.timeout(10000) });
+    const headers = { 'User-Agent': this.ua, Accept: 'application/json' };
+    if (this.hasCreds) headers.Authorization = this.auth;
+    const r = await fetch(this.url('', { _fields: 'name,description,url,home' }), { headers, signal: AbortSignal.timeout(10000) });
     if (!r.ok) return {};
     try { return JSON.parse((await r.text()).replace(/^﻿/, '')); } catch { return {}; }
   }
@@ -943,4 +1002,4 @@ function planLatest(repos) {
   return { plan, onlyIn, keptLocal, ties };
 }
 
-module.exports = { LOCAL_ONLY_MSG, serializeMenu, parseMenu, prettyCss, planLatest, swapSiteUrl, siteFolder, envOf, decodeEntities, siteLabel, MIME, isMediaFile, mediaSlug, altFromName, WpClient, WpError, SiteRepo, normalizeSite, folderNameForSite, isCreatable, checkInlineScripts, titleOf, norm, DEFAULT_TYPES, TEMPLATE_TYPES, META_DIR };
+module.exports = { hostBase, folderKey, sameSite, LOCAL_ONLY_MSG, serializeMenu, parseMenu, prettyCss, planLatest, swapSiteUrl, siteFolder, envOf, decodeEntities, siteLabel, MIME, isMediaFile, mediaSlug, altFromName, WpClient, WpError, SiteRepo, normalizeSite, folderNameForSite, isCreatable, checkInlineScripts, titleOf, norm, DEFAULT_TYPES, TEMPLATE_TYPES, META_DIR };
