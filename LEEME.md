@@ -4,7 +4,7 @@ Todo lo que usamos para hacer y mantener sitios WordPress de dealers con la exte
 las reglas y el cómo de cada tarea, las plantillas, la extensión y los scripts de migración.
 
 Esta carpeta es tu carpeta de trabajo de siempre en xampp (`C:\xampp\htdocs\compilers\aristyles\<tu-nombre>\`):
-el compilador de SCSS sigue funcionando igual. El repo solo guarda lo compartido; tus sitios y tu `styles.scss` no se suben.
+el compilador de SCSS sigue funcionando igual. Tus sitios de WP Sync y el `styles.css` compilado no se suben al repo.
 
 ## Qué es cada cosa
 
@@ -19,19 +19,23 @@ el compilador de SCSS sigue funcionando igual. El repo solo guarda lo compartido
 | `tools/site-scrape/` | Script para copiar muchas páginas de un sitio viejo (lista de URLs). |
 | `tools/wp-post-bulk/` | Script para pasar un blog completo a Posts de WordPress. |
 | `<Sitio>/stg/`, `<Sitio>/prd/` | Tus sitios conectados con WP Sync (no se suben al repo). |
-| `styles.scss` → `styles.css` | El CSS del sitio en curso; lo compila xampp como siempre (no se sube). |
+| `styles.scss` → `styles.css` | El CSS del sitio en curso; lo compila xampp como siempre. Se sube `styles.scss`; `styles.css` no. |
+| `urls.txt` | Lista de URLs de la migración en curso (la usa `tools/site-scrape`). |
+| `template-block-editor.html`, `template-html.html` | Páginas de ejemplo para copiar a mano (modo bloques / modo custom). |
 
 ## Instalación (una sola vez)
 
 1. Pide acceso al repo (es privado): https://github.com/manuah-da/da-skills
-2. Abre una terminal **en tu carpeta de xampp** (`C:\xampp\htdocs\compilers\aristyles\<tu-nombre>`) y corre:
+2. Si en tu carpeta de xampp (`C:\xampp\htdocs\compilers\aristyles\<tu-nombre>`) ya tienes `styles.scss`, `urls.txt`,
+   `template-block-editor.html` o `template-html.html`, **renómbralos antes** (p. ej. `styles-mio.scss`): el repo trae
+   los suyos y git no descarga encima de un archivo que ya existe. Luego, en una terminal en esa carpeta:
    ```
    git init -b main
    git remote add origin https://github.com/manuah-da/da-skills.git
    git pull origin main
    git branch -u origin/main
    ```
-   Tus archivos de siempre (`styles.scss`, etc.) no se tocan: el repo los ignora.
+   Tus demás archivos no se tocan. Si quieres seguir con tu `styles.scss`, copia su contenido al nuevo.
 3. Instala la extensión y recarga VS Code cuando lo pida:
    ```
    code --install-extension extension\wp-sync.vsix --force
@@ -52,5 +56,7 @@ el compilador de SCSS sigue funcionando igual. El repo solo guarda lo compartido
 - **Pídele a Claude** lo que necesites (migrar una página, una tarjeta de Trello, un formulario…). Él edita los archivos
   locales; **tú revisas y subes** con WP Sync (panel Control de código fuente).
 - **Traer novedades del repo**: `git pull`. Si cambió `extension\wp-sync.vsix`, vuelve a instalarlo (paso 3).
+- `styles.scss`, `urls.txt` y los `template-*.html` son **compartidos**: si los cambias para tu sitio y los subes,
+  le llegan a los demás en su próximo `git pull`.
 - **Subir mejoras a las notas o herramientas**: `git add -A`, `git commit -m "qué cambió"`, `git pull --rebase`, `git push`.
   Se trabaja directo en `main`, sin ramas.

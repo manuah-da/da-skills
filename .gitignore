@@ -1,6 +1,6 @@
 # Esta carpeta es a la vez el repo y la carpeta de trabajo de cada quien.
 # Solo se sube lo de abajo; todo lo demás es personal y se ignora solo:
-# carpetas de sitios de WP Sync, styles.scss/styles.css, urls.txt, plantillas sueltas, etc.
+# carpetas de sitios de WP Sync, styles.css (lo genera el compilador), etc.
 /*
 !/.gitignore
 !/AGENTS.md
@@ -10,6 +10,10 @@
 !/extension/
 !/tools/
 !/.claude/
+!/styles.scss
+!/urls.txt
+!/template-block-editor.html
+!/template-html.html
 
 # De .claude/ solo las skills (settings.local.json son permisos personales)
 /.claude/*

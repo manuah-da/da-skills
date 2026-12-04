@@ -2,7 +2,7 @@
 
 El CSS global del sitio en el que estás trabajando se escribe en SCSS y lo compila el compilador de xampp, como siempre.
 
-- `styles.scss` vive en la **raíz de la carpeta de trabajo** (la raíz de este repo). Al guardarlo, el compilador de xampp genera `styles.css` al lado. Ninguno de los dos se sube al repo: cada quien tiene el suyo.
+- `styles.scss` vive en la **raíz de la carpeta de trabajo** (la raíz de este repo). Al guardarlo, el compilador de xampp genera `styles.css` al lado. `styles.scss` se sube al repo (es compartido); `styles.css` no.
 - Es **uno solo y se reusa** de sitio en sitio: antes de editarlo, revisa que su encabezado y sus colores (`$primary-color`, `--main-color`) sean los del sitio actual. Si son de otro sitio, pregunta antes de cambiarlo.
 - Lo que sube WP Sync es `<Sitio>/stg/css/additional.css` = CSS base de la plantilla (bloque "Required for Content", ~2700 líneas) + el `styles.css` compilado. WordPress lo reformatea (2 espacios de sangría, sin espacio después de `:`).
 - Por eso un cambio de CSS va en `styles.scss` **y** en `additional.css`, y también en `styles.css` para que queden iguales: si la IA edita los archivos desde la terminal, el compilador de xampp no se entera. `npx sass styles.scss` sirve para revisar la sintaxis.

@@ -1,0 +1,223 @@
+@import url('https://fonts.googleapis.com/css2?family=Merriweather+Sans:ital,wght@0,300..800;1,300..800&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Open+Sans:wght@400;600;700&display=swap');
+// BreakPoints
+$screen-xs-min: 320px;
+$screen-sm-min: 576px;
+$screen-md-min: 768px;
+$screen-lg-min: 960px;
+$screen-xl-min: 1200px;
+$screen-c-min: 1530px;
+$screen-f-min: 1800px;
+$header-desktop: $screen-xl-min; // below this the header is the compact one (logo | icons + hamburger)
+$header-full: 1366px; // from here the header uses the exact Figma sizes
+
+// Colors
+$primary-color: #b93425; // Figma: colors/theme/primary-cta
+$secondary-color: #531711; // Figma: end of the top bar gradient
+$tertiary-color: #000;
+$quarterly-color: #000;
+$quintiary-color: #000;
+
+$color-white: #fff;
+$dwhite: #e2e6ed;
+$color-cream: #f8f3ec; // Figma: color-text-primary (hero titles)
+$color-black-text: #1a1a1a; // Figma: colors/standard/black-text
+$color-theme-secondary: #2a4575; // Figma: colors/theme/theme-secondary (submenus, cards, footer)
+$color-bg: #efefef; // Figma: colors/theme/theme-primary-bg (sections)
+// Figma hover states (all buttons: Primary, Secondary, Tertiary, Icon, Text, round icon buttons)
+$color-hover: #fc3d27;
+$color-hover-border: #999999;
+// Figma prototype: buttons/links change instantly; cards use Smart Animate 300ms ease-out
+$card-transition: 0.3s ease-out;
+$color-black: #1f1f1f;
+$color-gray: #999;
+
+// Fonts
+$font-family-title: "Merriweather Sans", sans-serif;
+$font-family-subtitles: "Merriweather Sans", sans-serif;
+$font-family-paragraph: "Open Sans", sans-serif;
+$font-family-disclaimer: "Work Sans";
+
+// Social Media
+$fb-color: #3b5998;
+$tw-color: #00acee;
+$in-color: #0072b1;
+$ig-color: #dd2a7b;
+$tk-color: #000;
+$yt-color: #c4302b;
+
+// Sliders Buttons
+$btn-arrow-prev: "\f104";
+$btn-arrow-next: "\f105";
+$btn-arrow-down: "\f107";
+$btn-arrow-bg: $primary-color;
+$btn-arrow-icon: $color-white;
+$btn-arrow-bg-hover: $secondary-color;
+$btn-arrow-icon-hover: $color-white;
+$btn-arrow-shadow: yes;
+
+@mixin container {
+  max-width: 300px;
+  margin: 0 auto;
+  display: block;
+  width: 100%;
+
+  @media (min-width: $screen-sm-min) {
+    max-width: 90%;
+  }
+
+  @media (min-width: $screen-md-min) {
+    max-width: 90%;
+    padding: 0;
+  }
+
+  @media (min-width: $screen-lg-min) {
+    max-width: 940px;
+  }
+
+  @media (min-width: $screen-xl-min) {
+    max-width: 1140px;
+  }
+
+  @media (min-width: $screen-c-min) {
+    max-width: 1280px;
+  }
+
+  @media (min-width: $screen-f-min) {}
+}
+
+// Text inside <span> doesn't inherit the font on these sites (the theme and the accessibility
+// widget set it on spans): repeat it with !important. Pass the family; size/weight/line-height follow the parent.
+@mixin span-font($family) {
+  span {
+    font-family: $family !important;
+    font-size: inherit !important;
+    font-weight: inherit !important;
+    line-height: inherit !important;
+  }
+}
+
+// Figma button hover (instant, no transition): bright red fill + grey border, white text
+@mixin btn-hover {
+  transition: none !important; // the theme animates every link; Figma buttons change instantly
+
+  &:hover,
+  &:focus-visible {
+    background-color: $color-hover !important;
+    border-color: $color-hover-border !important;
+    color: $color-white !important;
+  }
+}
+
+@mixin flex-col {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+}
+
+@mixin flex-row {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+}
+
+@mixin flex-centered {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: center;
+}
+
+@mixin black-overlay($opacity) {
+  position: relative;
+
+  &:before {
+    content: "";
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    top: 0;
+    background-color: $color-black;
+    opacity: $opacity;
+    z-index: 1;
+  }
+
+  >* {
+    position: relative;
+  }
+}
+
+@mixin cta-underline($primary-color) {
+  @include flex-centered();
+  gap: 10px;
+  position: relative;
+
+  span {
+    position: relative;
+
+    &::after {
+      content: "";
+      position: absolute;
+      left: 0;
+      bottom: -3px;
+      height: 1px;
+      width: 100%;
+      background-color: $primary-color;
+      transform: scaleX(0);
+      transform-origin: right;
+      transition: transform 0.2s ease-in-out;
+    }
+  }
+
+  &:hover {
+    span {
+      &::after {
+        transform: scaleX(1);
+        transform-origin: left;
+      }
+    }
+  }
+}
+
+@mixin cta-gradient() {
+  position: relative;
+  overflow: hidden;
+
+  span,
+  i {
+    z-index: 2;
+    transition: inherit;
+  }
+
+  &::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    background: linear-gradient(270deg,
+        $secondary-color 0%,
+        $primary-color 100%);
+    opacity: 0;
+    transition: inherit;
+  }
+
+  &:hover {
+
+    span,
+    i {
+      color: $color-white !important;
+    }
+
+    &::before {
+      opacity: 1;
+    }
+  }
+}
+
+#wpadminbar {
+  display: none !important;
+}

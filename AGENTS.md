@@ -18,8 +18,10 @@ Si eres una IA: lee este archivo completo y luego **solo** la nota que correspon
 | `tools/site-scrape/` | Script que scrapea una lista de URLs para migrar un sitio | sí |
 | `tools/wp-post-bulk/` | Script para migrar un blog completo a Posts | sí (sin contenido de clientes) |
 | `<Sitio>/stg/`, `<Sitio>/prd/` | Carpetas de cada sitio creadas por WP Sync (`pages/`, `forms/`, `css/`, `media/`…) | no |
-| `styles.scss`, `styles.css` | CSS global del sitio en curso; lo compila xampp (`docs/notas/scss-sitio.md`) | no |
-| `urls.txt`, `template-*.html`, etc. | Archivos de trabajo de cada quien | no |
+| `styles.scss` | CSS global del sitio en curso, en SCSS (`docs/notas/scss-sitio.md`) | sí |
+| `styles.css` | Lo genera el compilador de xampp a partir de `styles.scss` | no |
+| `urls.txt` | Lista de URLs de la migración en curso (entrada de `tools/site-scrape`) | sí |
+| `template-block-editor.html`, `template-html.html` | Páginas de ejemplo para copiar a mano (modo bloques / modo custom); las plantillas de referencia de la IA son las de `docs/templates/` | sí |
 
 El `.gitignore` de la raíz es una lista de lo que **sí** se sube: cualquier otra cosa nueva en la raíz se ignora sola.
 
