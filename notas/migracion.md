@@ -45,7 +45,7 @@ node scrape.cjs --urls=urls.txt --out="<carpeta del sitio>\_scrape"
 - Para una página: reemplaza solo lo que hay dentro del `wp:html` (lee los textos del archivo actual para no reescribirlos) o regenera solo esa (`--only=<slug>`). Respalda antes.
 
 ### QA cuando el stg bloquea curl
-- Preview local mínimo: el HTML de la página dentro de `body.page #main #content .entry`, con `css/additional.css` del sitio y las imágenes de `media/` → captura con Chrome headless (escritorio y 375 px). Las fuentes del tema no cargan; sirve para layout.
+- Preview local mínimo: el HTML de la página dentro de `body.page #main #content .entry`, con `css/additional.css` del sitio y las imágenes de `media/` → captura con Chrome headless (escritorio y 375 px). Las fuentes del tema no cargan; sirve para layout. Hazlo **antes** de subir medios: después `media/` queda vacía (ver [[wp-sync]]).
 
 ## 2. Plan (IA, antes de escribir páginas)
 Con `inventario.md` y `forms.json` presenta al usuario una tabla corta y espera su OK:
@@ -80,7 +80,7 @@ Forms: por cada form del plan crea `forms/<slug>/` con los 5 archivos ([[formula
 - Reporte: páginas hechas, forms creados, links a páginas inexistentes, lo que quedó pendiente.
 
 ## 5. Subir (usuario, VS Code)
-1. **WP Sync → Subir medios** (carpeta `media/`): convierte a WebP y corrige las rutas en las páginas.
+1. **WP Sync → Subir medios** (carpeta `media/`): convierte a WebP, corrige las rutas en las páginas y manda a la papelera lo que ya quedó en la biblioteca (`media/` queda vacía).
 2. **Subir todos los cambios**: crea forms y páginas (borrador). Padres antes que hijas: si una hija falla, vuelve a subir.
 3. Cambia los shortcodes `title="…"` por el `id` que mostró WP Sync (la IA puede hacerlo si le pasas los ids) y sube de nuevo.
 4. Revisa en el sitio y publica.
