@@ -1,2 +1,22 @@
-.obsidian/workspace.json
-.trash/
+# Esta carpeta es a la vez el repo y la carpeta de trabajo de cada quien.
+# Solo se sube lo de abajo; todo lo demás es personal y se ignora solo:
+# carpetas de sitios de WP Sync, styles.scss/styles.css, urls.txt, plantillas sueltas, etc.
+/*
+!/.gitignore
+!/AGENTS.md
+!/CLAUDE.md
+!/LEEME.md
+!/docs/
+!/extension/
+!/tools/
+!/.claude/
+
+# De .claude/ solo las skills (settings.local.json son permisos personales)
+/.claude/*
+!/.claude/skills/
+
+# Obsidian: estado de la ventana y papelera
+/docs/.obsidian/workspace.json
+/docs/.trash/
+
+node_modules/
