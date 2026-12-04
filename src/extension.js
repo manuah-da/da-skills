@@ -3,7 +3,8 @@ const vscode = require('vscode');
 const fs = require('node:fs');
 const path = require('node:path');
 const { createPreviewServer } = require('./preview');
-const { LOCAL_ONLY_MSG, planLatest, siteFolder, decodeEntities, siteLabel, isMediaFile, mediaSlug, altFromName, WpClient, SiteRepo, normalizeSite, folderNameForSite, checkInlineScripts, norm, DEFAULT_TYPES, TEMPLATE_TYPES } = require('./core');
+const { planMedia, webpTargets, inMediaFolder, MEDIA_DIR, converterHtml, MAX_WIDTH, WEBP_QUALITY, mb } = require('./optimize');
+const { folderKey, hostBase, MIME, LOCAL_ONLY_MSG, planLatest, siteFolder, decodeEntities, siteLabel, isMediaFile, mediaSlug, altFromName, WpClient, SiteRepo, normalizeSite, folderNameForSite, checkInlineScripts, norm, DEFAULT_TYPES, TEMPLATE_TYPES } = require('./core');
 
 const sites = new Map(); // root folder -> SiteView
 const remoteDocs = new Map(); // wpsync-remote uri -> content
@@ -92,7 +93,7 @@ class SiteView {
     this.refresh();
   }
 
-  get site() { return this.repo.loadConfig().site; }
+  get site() { return (this.repo.loadConfig() || {}).site || ''; }
 
   scheduleRefresh() {
     clearTimeout(this.timer);
@@ -143,7 +144,28 @@ function addSite(root) {
   return view;
 }
 
+// Forget sites whose folder was moved or deleted while VS Code was open.
+function pruneSites() {
+  for (const [root, view] of sites) {
+    if (SiteRepo.isSite(root)) continue;
+    view.dispose();
+    sites.delete(root);
+  }
+  vscode.commands.executeCommand('setContext', 'wpsync.hasSite', sites.size > 0);
+}
+
+// A file outside every site folder (e.g. "Water Werks/media/x.jpg" next to "Water Werks/stg"):
+// the site in the closest parent folder, if there is only one.
+function nearbyView(file) {
+  for (let dir = path.dirname(path.resolve(file)); ; dir = path.dirname(dir)) {
+    const near = [...sites.values()].filter(v => v.root.startsWith(dir + path.sep));
+    if (near.length === 1) return near[0];
+    if (near.length > 1 || path.dirname(dir) === dir) return null;
+  }
+}
+
 async function discoverSites() {
+  pruneSites();
   const roots = (vscode.workspace.workspaceFolders || []).map(f => f.uri.fsPath);
   const found = await vscode.workspace.findFiles('**/.wpsync/config.json', '**/node_modules/**', 100);
   roots.push(...found.map(uri => path.dirname(path.dirname(uri.fsPath))));
@@ -163,6 +185,7 @@ function viewForFile(file) {
 
 // Commands get: a root string, a SourceControl, a resource group, resource state(s), a Uri, or nothing.
 async function resolveView(arg) {
+  pruneSites();
   if (typeof arg === 'string' && sites.has(arg)) return sites.get(arg);
   for (const v of sites.values()) {
     if (arg && (arg === v.sc || arg === v.changes || arg === v.added || (arg.rootUri && v.root === path.resolve(arg.rootUri.fsPath)))) return v;
@@ -224,7 +247,12 @@ async function cmdConnect() {
   // Folder = "<Site Name>/prd" (own domain) or "<Site Name>/stg" (hosting/staging domain).
   let name = '';
   try { name = decodeEntities((await client.siteInfo()).name); } catch { /* falls back to the host */ }
-  const [base, env] = siteFolder(name, site);
+  let [base, env] = siteFolder(name, site);
+  // stg and prd of the same site share one parent folder: reuse an existing one with the same name.
+  try {
+    const twin = fs.readdirSync(ws.uri.fsPath, { withFileTypes: true }).find(d => d.isDirectory() && [folderKey(base), folderKey(hostBase(site))].includes(folderKey(d.name)));
+    if (twin) base = twin.name;
+  } catch { /* new workspace */ }
   let folder = path.join(base, env);
   let root = path.join(ws.uri.fsPath, folder);
   let existing = new SiteRepo(root).loadConfig();
@@ -256,6 +284,8 @@ async function pull(view, client) {
     if (!pick) return;
     for (const d of dirty) await d.save();
   }
+  const before = new Map();
+  for (const rel of Object.keys(view.repo.loadState().items)) before.set(rel, view.repo.readLocal(rel));
   let report;
   try {
     report = await vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title: `Trayendo ${host(view.site)}`, cancellable: false }, p => view.repo.pull(client, msg => p.report({ message: msg })));
@@ -279,8 +309,36 @@ async function pull(view, client) {
     const pick = await vscode.window.showWarningMessage(`WP Sync: ${summary}. ${parts.join(' ')}`, 'Ver registro');
     if (pick) out.show();
   } else {
-    vscode.window.showInformationMessage(`WP Sync (${host(view.site)}): ${summary}.`);
+    const changed = [...report.updated, ...report.added];
+    const pick = await vscode.window.showInformationMessage(`WP Sync (${host(view.site)}): ${summary}.`, ...(changed.length ? ['Ver qué cambió'] : []));
+    if (pick) await showPulledChanges(view, changed, before);
   }
+}
+
+// After "Traer": pick a file that came from the site and see it before ↔ after.
+async function showPulledChanges(view, rels, before) {
+  for (;;) {
+    const pick = await vscode.window.showQuickPick(rels.map(rel => ({ label: rel, description: before.get(rel) == null ? 'nuevo' : 'actualizado', rel })), { placeHolder: 'Archivos que cambiaron en el sitio (Esc para cerrar)' });
+    if (!pick) return;
+    const old = before.get(pick.rel);
+    if (old == null) { await vscode.window.showTextDocument(vscode.Uri.file(view.repo.abs(pick.rel)), { preview: true }); continue; }
+    const uri = vscode.Uri.from({ scheme: 'wpsync-remote', path: '/' + pick.rel, query: 'before-' + Date.now() });
+    remoteDocs.set(uri.toString(), old);
+    await vscode.commands.executeCommand('vscode.diff', uri, vscode.Uri.file(view.repo.abs(pick.rel)), `${path.basename(pick.rel)} (antes ↔ lo que trajo del sitio)`);
+  }
+}
+
+// Right-click a folder → "Traer cambios del sitio": the site it belongs to, or every site inside it
+// (e.g. "Water Werks Boat Sales" with stg/ and prd/).
+async function cmdPullFolder(arg) {
+  pruneSites();
+  const uri = arg && (arg.resourceUri || (arg instanceof vscode.Uri ? arg : null));
+  if (!uri) { const v = await resolveView(arg); if (v) await pull(v); return; }
+  const folder = path.resolve(uri.fsPath);
+  const owner = [...sites.values()].find(v => v.root === folder) || viewForFile(folder);
+  const views = owner ? [owner] : [...sites.values()].filter(v => v.root.startsWith(folder + path.sep));
+  if (!views.length) return vscode.window.showInformationMessage('WP Sync: esta carpeta no tiene ningún sitio conectado.');
+  for (const v of views) await pull(v);
 }
 
 async function push(view, rels, { confirm = true } = {}) {
@@ -563,12 +621,98 @@ async function cmdPullLatest(arg) {
   if (pick) out.show();
 }
 
-// Uploads images/videos/PDFs (files or whole folders) to the media library of a connected site.
+const pickSite = async placeHolder => {
+  pruneSites();
+  if (sites.size <= 1) return [...sites.values()][0] || null;
+  return (await vscode.window.showQuickPick([...sites.values()].map(s => ({ label: host(s.site), description: s.root, view: s })), { placeHolder }))?.view;
+};
+
+// Converts images to WebP (max MAX_WIDTH wide) in a temporary webview, writing each one where
+// `targets` says (see webpTargets). Returns Map(original -> { out, note }).
+async function convertImages(list, targets) {
+  const done = new Map();
+  if (!list.length) return done;
+  const nonce = Math.random().toString(36).slice(2) + Date.now().toString(36);
+  const panel = vscode.window.createWebviewPanel('wpsyncOptimize', 'Optimizando imágenes', { viewColumn: vscode.ViewColumn.Beside, preserveFocus: true }, { enableScripts: true, localResourceRoots: [] });
+  // Closing the tab, or a converter that stops answering, cancels instead of waiting forever.
+  let closed;
+  const whenClosed = new Promise((_, bad) => (closed = bad));
+  whenClosed.catch(() => {});
+  const onClose = panel.onDidDispose(() => closed(new Error('se cerró la pestaña "Optimizando imágenes"')));
+  const within = (promise, ms, what) => {
+    let timer;
+    return Promise.race([promise, whenClosed, new Promise((_, bad) => { timer = setTimeout(() => bad(new Error(what)), ms); })]).finally(() => clearTimeout(timer));
+  };
+  try {
+    const pending = new Map();
+    let ready;
+    const isReady = new Promise(r => (ready = r));
+    panel.webview.onDidReceiveMessage(m => {
+      if (m && m.ready) return ready();
+      const p = m && pending.get(m.id);
+      if (p) { pending.delete(m.id); p(m); }
+    });
+    panel.webview.html = converterHtml(nonce);
+    await within(isReady, 20000, 'el convertidor de imágenes no respondió');
+    let id = 0;
+    for (const file of list) {
+      const ext = path.extname(file).toLowerCase();
+      const mime = MIME[ext];
+      const msg = { id: ++id, name: path.basename(file), b64: fs.readFileSync(file).toString('base64'), mime, maxWidth: MAX_WIDTH, quality: WEBP_QUALITY, keepIfSmall: ext === '.webp' };
+      const res = await within(new Promise(r => { pending.set(msg.id, r); panel.webview.postMessage(msg); }), 120000, `${path.basename(file)}: el convertidor no respondió`);
+      if (!res.ok) throw new Error(`${path.basename(file)}: ${res.error}`);
+      if (res.skipped) { done.set(file, { out: file, note: `${res.width}px, ya es WebP` }); continue; }
+      const out = targets.get(file);
+      const before = fs.statSync(file).size;
+      const data = Buffer.from(res.b64, 'base64');
+      const trash = () => vscode.workspace.fs.delete(vscode.Uri.file(file), { useTrash: true }); // original goes to the Recycle Bin
+      if (out === file) {
+        await trash(); // a wider WebP is resized in place: keep the original in the Recycle Bin first
+        fs.writeFileSync(out, data);
+      } else {
+        fs.writeFileSync(out, data, { flag: 'wx' }); // never on top of an existing file
+        await trash();
+      }
+      done.set(file, { out, note: `${res.width}→${res.outWidth}px, ${mb(before)}→${mb(data.length)}` });
+    }
+  } finally {
+    onClose.dispose();
+    panel.dispose();
+  }
+  return done;
+}
+
+// Files already in the media library that sit in the site's media/ folder go to the Recycle Bin,
+// along with the subfolders they leave empty (media/ itself stays). Returns the files moved.
+async function trashUploaded(files, siteRoot) {
+  const trashed = [];
+  for (const f of new Set(files)) {
+    if (!inMediaFolder(f, siteRoot)) continue;
+    try {
+      await vscode.workspace.fs.delete(vscode.Uri.file(f), { useTrash: true });
+      trashed.push(f);
+    } catch (e) { log(`No se pudo mandar a la Papelera ${f}: ${e.message}`); continue; }
+    for (let dir = path.dirname(f); inMediaFolder(dir, siteRoot); dir = path.dirname(dir)) {
+      try { fs.rmdirSync(dir); } catch { break; } // only removes empty folders
+    }
+  }
+  return trashed;
+}
+
+// Uploads images, videos and documents (files or whole folders) to the media library of a connected site.
+// Images become WebP (max 1920px wide); videos over 10 MB are not uploaded.
 async function cmdUploadMedia(arg, all) {
   const items = Array.isArray(all) && all.length ? all : arg ? [arg] : [];
   let paths = items.map(i => i.resourceUri || (i instanceof vscode.Uri ? i : null)).filter(Boolean).map(u => u.fsPath);
+  let view = null;
   if (!paths.length) {
-    const picked = await vscode.window.showOpenDialog({ canSelectMany: true, canSelectFiles: true, canSelectFolders: true, openLabel: 'Subir', title: 'Elige imágenes o carpetas para subir a WordPress' });
+    // No selection: open the picker in the site's media/ folder (created if missing).
+    if (!sites.size) return resolveView(null); // offers to connect a site
+    view = await pickSite('¿A qué sitio subir los archivos?');
+    if (!view) return;
+    const mediaDir = path.join(view.root, MEDIA_DIR);
+    fs.mkdirSync(mediaDir, { recursive: true });
+    const picked = await vscode.window.showOpenDialog({ defaultUri: vscode.Uri.file(mediaDir), canSelectMany: true, canSelectFiles: true, canSelectFolders: true, openLabel: 'Subir', title: `Elige archivos o carpetas (pon tus archivos en ${MEDIA_DIR}/)` });
     if (!picked) return;
     paths = picked.map(u => u.fsPath);
   }
@@ -577,31 +721,45 @@ async function cmdUploadMedia(arg, all) {
     let st;
     try { st = fs.statSync(p); } catch { return; }
     if (st.isDirectory()) { for (const n of fs.readdirSync(p)) if (!n.startsWith('.')) add(path.join(p, n)); }
-    else if (isMediaFile(p) && !files.includes(p)) files.push(p);
+    else if (isMediaFile(p) && !files.some(f => f.file === p)) files.push({ file: p, size: st.size });
   };
   paths.forEach(add);
-  if (!files.length) return vscode.window.showInformationMessage('WP Sync: no hay imágenes, videos ni PDFs en la selección.');
+  if (!files.length) return vscode.window.showInformationMessage('WP Sync: no hay imágenes, videos ni documentos en la selección.');
 
-  let view = viewForFile(files[0]);
-  if (!view) {
-    if (!sites.size) return resolveView(null); // offers to connect a site
-    view = sites.size === 1 ? [...sites.values()][0] : (await vscode.window.showQuickPick([...sites.values()].map(s => ({ label: host(s.site), description: s.root, view: s })), { placeHolder: '¿A qué sitio subirlas?' }))?.view;
-    if (!view) return;
-  }
+  view = view || viewForFile(files[0].file) || nearbyView(files[0].file) || (sites.size ? await pickSite('¿A qué sitio subirlos?') : null);
+  if (!view) return sites.size ? undefined : resolveView(null);
 
-  const notWebp = files.filter(f => /\.(png|jpe?g)$/i.test(f));
-  let detail = files.map(f => path.basename(f)).join('\n') + '\n\nLos archivos que ya estén en la biblioteca (mismo nombre) no se suben de nuevo.';
-  if (notWebp.length) detail += `\n\nAviso: ${notWebp.length} archivo(s) no son WebP.`;
-  if (!await vscode.window.showWarningMessage(`¿Subir ${files.length} archivo(s) a la biblioteca de medios de ${host(view.site)}?`, { modal: true, detail }, 'Subir')) return;
-
-  const client = await getClient(view.site);
+  const plan = planMedia(files);
+  const targets = webpTargets(plan.convert, f => fs.existsSync(f)); // hero.png -> hero.webp (or hero-1.webp if taken)
+  const total = plan.convert.length + plan.upload.length;
+  let detail = '';
+  if (plan.convert.length) detail += `Se convierten a WebP (máx. ${MAX_WIDTH}px de ancho; el original va a la Papelera):\n${plan.convert.map(f => '  ' + path.basename(f) + (targets.get(f) === f ? '' : ` → ${path.basename(targets.get(f))}`)).join('\n')}\n\n`;
+  if (plan.upload.length) detail += `Se suben tal cual:\n${plan.upload.map(f => '  ' + path.basename(f)).join('\n')}\n\n`;
+  if (plan.blocked.length) detail += `NO se suben:\n${plan.blocked.map(b => `  ${path.basename(b.file)}: ${b.reason}`).join('\n')}\n\n`;
+  detail += 'Los archivos que ya estén en la biblioteca (mismo nombre) no se suben de nuevo.';
+  if ([...plan.convert, ...plan.upload].some(f => inMediaFolder(f, view.root))) detail += `\n\nDespués, los archivos de ${MEDIA_DIR}/ que queden en la biblioteca (subidos o que ya estaban) van a la Papelera.`;
+  if (!total) return vscode.window.showWarningMessage('WP Sync: nada que subir.', { modal: true, detail });
+  if (!await vscode.window.showWarningMessage(`¿Subir ${total} archivo(s) a la biblioteca de medios de ${host(view.site)}?`, { modal: true, detail }, 'Subir')) return;
+  const client = await getClient(view.site); // before converting, so a cancelled login changes nothing
   if (!client) return;
+
+  let converted;
+  try {
+    converted = await vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title: 'Convirtiendo imágenes a WebP' }, () => convertImages(plan.convert, targets));
+  } catch (e) {
+    log(`ERROR al convertir: ${e.message}`);
+    return vscode.window.showErrorMessage(`WP Sync: no se pudieron convertir las imágenes (${e.message}). No se subió nada.`);
+  }
+  for (const [orig, c] of converted) log(`WebP ${path.basename(orig)} → ${path.basename(c.out)} (${c.note})`);
+  const renamed = new Map([...converted].map(([orig, c]) => [c.out, path.basename(orig)])); // uploaded file -> original name used in pages
+  const toUpload = [...[...converted.values()].map(c => c.out), ...plan.upload];
+
   const results = [];
   const failed = [];
   await vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title: `Subiendo medios a ${host(view.site)}` }, async p => {
-    for (const f of files) {
+    for (const f of toUpload) {
       const name = path.basename(f);
-      p.report({ message: name, increment: 100 / files.length });
+      p.report({ message: name, increment: 100 / toUpload.length });
       try {
         const existing = await client.findMedia(mediaSlug(f));
         if (existing) { results.push({ f, url: existing.source_url, status: 'existe' }); continue; }
@@ -621,14 +779,22 @@ async function cmdUploadMedia(arg, all) {
     let pathname;
     try { pathname = new URL(r.url).pathname; } catch { continue; }
     for (const rel of view.repo.fixUploadPaths(path.basename(r.f), pathname)) touched.add(rel);
+    // pages that still point at the original (e.g. hero.png) now point at the uploaded WebP
+    if (renamed.has(r.f)) for (const rel of view.repo.fixUploadPaths(renamed.get(r.f), pathname)) touched.add(rel);
   }
+  const blockedNote = plan.blocked.length ? ` No subidos: ${plan.blocked.map(b => `${path.basename(b.file)} (${b.reason})`).join('; ')}.` : '';
+  const trashed = await trashUploaded(results.map(r => r.f), view.root);
   view.refresh();
 
   for (const r of results) log(`${r.status.padEnd(7)} ${path.basename(r.f)} → ${r.url}`);
+  for (const f of trashed) log(`Papelera ${f}`);
   if (results.length) await vscode.env.clipboard.writeText(results.map(r => r.url).join('\n'));
   const up = results.filter(r => r.status === 'subido').length;
   let msg = `WP Sync: ${up} subido(s), ${results.length - up} ya existían. URLs copiadas al portapapeles.`;
   if (touched.size) msg += ` Rutas actualizadas en: ${[...touched].join(', ')}.`;
+  if (converted.size) msg += ` ${converted.size} imagen(es) optimizada(s) a WebP.`;
+  if (trashed.length) msg += ` ${trashed.length} archivo(s) de ${MEDIA_DIR}/ enviados a la Papelera.`;
+  msg += blockedNote;
   if (failed.length) {
     if (await vscode.window.showWarningMessage(`${msg} ${failed.length} con error: ${failed.join('; ')}`, 'Ver registro')) out.show();
   } else if (await vscode.window.showInformationMessage(msg, 'Ver URLs')) out.show();
@@ -662,6 +828,7 @@ function activate(context) {
 
   reg('wpsync.connect', cmdConnect);
   reg('wpsync.pull', async arg => { const v = await resolveView(arg); if (v) await pull(v); });
+  reg('wpsync.pullFolder', cmdPullFolder);
   reg('wpsync.push', async arg => { const v = await resolveView(arg); if (v) await push(v, arg === v.added ? v.added.resourceStates.map(s => v.repo.relOf(s.resourceUri.fsPath)) : arg === v.changes ? v.changes.resourceStates.map(s => v.repo.relOf(s.resourceUri.fsPath)) : null); });
   reg('wpsync.pushFile', cmdPushFiles);
   reg('wpsync.discard', cmdDiscard);

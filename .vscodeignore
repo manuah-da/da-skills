@@ -2,3 +2,5 @@ test/**
 dist/**
 *.vsix
 .gitignore
+postman/**
+.vscode/**
