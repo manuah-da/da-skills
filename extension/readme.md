@@ -45,6 +45,11 @@ code --install-extension wp-sync.vsix --force
 
 Antes de empaquetar, sube `version` en `package.json`. Después de instalar, VS Code pide recargar la ventana.
 
+Activación: además de `workspaceContains:**/.wpsync/config.json` lleva `onStartupFinished`. No lo quites:
+la búsqueda de `workspaceContains` respeta el `.gitignore`, y el de la carpeta de trabajo ignora las carpetas
+de los sitios, así que sin él la extensión no arranca (no hay panel ni clic derecho hasta correr un comando).
+Ya activa, `discoverSites()` usa `findFiles`, que no mira el `.gitignore`.
+
 - `src/core.js` — motor: API de WordPress, traer/subir, conflictos, menús, widgets, CF7.
 - `src/extension.js` — interfaz de VS Code: panel, comandos, avisos, credenciales.
 - `src/optimize.js` — reglas de medios: conversión a WebP, límite de videos, limpieza de `media/`.

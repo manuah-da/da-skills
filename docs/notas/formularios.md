@@ -18,8 +18,14 @@ Cada formulario es una carpeta `forms/<slug>/` con **5 archivos** (plantillas en
 <div class="form-wrapper">
 <p>All fields marked with an asterisk (*) are required.</p>
 <h3>Contact Info</h3>
-<div class="form-wrapper__field"><label class="form-wrapper__label" for="PFX-full-name">Full Name <span class="form-wrapper__required">*</span></label>
-[text* full-name id:PFX-full-name autocomplete:name]
+<div class="form-wrapper__field"><label class="form-wrapper__label" for="PFX-your-name">First Name <span class="form-wrapper__required">*</span></label>
+[text* your-name id:PFX-your-name autocomplete:given-name]
+</div>
+<div class="form-wrapper__field"><label class="form-wrapper__label" for="PFX-last-name">Last Name <span class="form-wrapper__required">*</span></label>
+[text* last-name id:PFX-last-name autocomplete:family-name]
+</div>
+<div class="form-wrapper__field"><label class="form-wrapper__label" for="PFX-your-email">Email <span class="form-wrapper__required">*</span></label>
+[email* your-email id:PFX-your-email autocomplete:email]
 </div>
 <div class="form-wrapper__field"><label class="form-wrapper__label" for="PFX-phone">Phone</label>
 [tel phone id:PFX-phone autocomplete:tel]
@@ -35,8 +41,8 @@ Cada formulario es una carpeta `forms/<slug>/` con **5 archivos** (plantillas en
 - Secciones con `<h3>`.
 - Requerido → `*` en el tag **y** `<span class="form-wrapper__required">*</span>`. Opcional → ninguno.
 - `full` (ancho completo): textarea, checkbox, radio largos, acceptance, submit.
-- Nombres de campo en kebab-case y estándar: `full-name` (o `first-name`/`last-name`), `your-email`, `phone`, `your-message`, `zip`, `make`, `model`, `boat-year`.
-- **Nombres prohibidos**: los reservados de WordPress (`year`, `name`, `day`, `month`, `m`, `p`, `page`, `author`, `cat`, `tag`, `s`, `order`, `type`, `title`, `status`, `date`, …). CF7 marca "Unavailable names … are used for form controls". Usa prefijo: `boat-year`, `product-year`, `full-name`.
+- Nombres de campo: los de la lista de abajo (ver "Nombres de campo estándar"). Los que no están en la lista, en kebab-case (`your-message`, `comments`).
+- **Nombres prohibidos**: los reservados de WordPress (`year`, `name`, `day`, `month`, `m`, `p`, `page`, `author`, `cat`, `tag`, `s`, `order`, `type`, `title`, `status`, `date`, …). CF7 marca "Unavailable names … are used for form controls". Usa prefijo: `unit-year`, `vehicle-trade-year`.
 - Tipos: `email*` correo, `tel` teléfono, `date`, `number`, `select … include_blank "A" "B"`, `radio … use_label_element "A" "B"`, `checkbox`, `acceptance` (consentimiento), `textarea`, `file` (adjuntos: también va en `attachments` del mail).
 - Si el sitio ya tiene otros forms con otro formato, copia el de ese sitio.
 
@@ -47,7 +53,7 @@ Cada formulario es una carpeta `forms/<slug>/` con **5 archivos** (plantillas en
   "subject": "[_site_title] — Form Title",
   "sender": "[_site_title] <website@HOST-DEL-SITIO>",
   "recipient": "[_site_admin_email]",
-  "body": "Contact Info\nFull Name — [full-name]\nPhone — [phone]\n\nMessage\nComments — [your-message]\n\nSent from [_site_title] ([_site_url]).",
+  "body": "Contact Info\nFirst Name — [your-name]\nLast Name — [last-name]\nEmail — [your-email]\nPhone — [phone]\n\nMessage\nComments — [your-message]\n\nSent from [_site_title] ([_site_url]).",
   "additional_headers": "Reply-To: [your-email]",
   "attachments": "",
   "use_html": false,
@@ -57,6 +63,29 @@ Cada formulario es una carpeta `forms/<slug>/` con **5 archivos** (plantillas en
 - Cuerpo agrupado igual que el form: título de sección, luego `Label — [campo]`.
 - **Todo campo del form aparece en el mail y viceversa.** Si cambias un label en el form, cámbialo también en el mail.
 - `sender` con el dominio del propio sitio (si no, el correo cae en spam). `recipient` = el correo que dé el cliente, o `[_site_admin_email]`.
+- El campo `your-email` siempre es obligatorio (`email*`): el `Reply-To: [your-email]` no se quita, y si el campo es opcional CF7 marca "Invalid mailbox syntax is used in the Reply-To field". Aunque el form original lo tenga opcional.
+
+## Nombres de campo estándar
+Todo form CF7 usa **estos nombres** para el campo que corresponda. No hay que agregarlos todos: si el form no tiene ese dato, no se agrega; pero si tiene (o se le agrega) un campo que es uno de estos, va con este nombre exacto.
+
+| Dato | Nombre |
+|---|---|
+| Nombre / apellido | `your-name` (First Name), `last-name` |
+| Email | `your-email` |
+| Teléfonos | `phone`, `your-phone`, `alternate-phone`, `cell-phone`, `mobile-phone`, `work-phone`, `workphone`, `cellphone`, `residence-phone` |
+| Cómo contactarlo | `contact-method` |
+| Dirección | `address`, `address1`, `address2`, `city`, `state`, `province`, `zip-code`, `postal-code`, `country` |
+| Datos personales | `birthdate`, `gender` |
+| Tipo de prospecto | `prospect-type`, `source-prospect-type` |
+| Unidad de interés | `unit-name`, `unit-make`, `unit-model`, `unit-year`, `unit-stock`, `unit-price`, `unit-type`, `vin` |
+| Compra | `purchase-timeframe`, `when-will-you-purchase`, `primary-use`, `preferred-sales`, `purchased-here` |
+| Trade-in | `vehicle-trade-year`, `vehicle-trade-make`, `vehicle-trade-model`, `vehicle-trade-odometer`, `vehicle-trade-color`, `vehicle-trade-payoff`, `vehicle-trade-accessories`, `vehicle-trade-comments`, `trade-status` |
+| Financiamiento | `primary-applicant-first-name`, `primary-applicant-last-name`, `secondary-applicant-first-name`, `secondary-applicant-last-name` |
+| Servicio / partes | `service-type`, `user-reported-odometer`, `parts-number`, `parts-needed` |
+| Tienda | `location`, `nearest-store` |
+
+- Ejemplos: año/marca/modelo del vehículo que quiere → `unit-year`, `unit-make`, `unit-model`; millaje del vehículo a servicio → `user-reported-odometer`; millaje del trade-in → `vehicle-trade-odometer`; partes que necesita → `parts-needed`.
+- Al actualizar un form existente, los campos que correspondan a la lista se renombran a ella (`veh-make` → `unit-make`, `zipcode` → `zip-code`) y se actualiza su `mail.json` si los nombra (`[all-fields]` no cambia).
 
 ## Shortcode en la página
 - Form nuevo (todavía sin id): `[contact-form-7 title="Form Title"]`. El `title` debe ser **exactamente** el que WP Sync le pondrá: el nombre de la carpeta en Title Case (`refer-a-friend` → "Refer A Friend", `sea-doo-info-request` → "Sea Doo Info Request"; los guiones se vuelven espacios).
@@ -79,7 +108,7 @@ Cada formulario es una carpeta `forms/<slug>/` con **5 archivos** (plantillas en
 - Adjuntos (`file`) también en `attachments` del mail.
 
 ## Estandarizar un form existente
-- **No cambies los nombres de campo** (`[text* full-name]`): integraciones y el mail dependen de ellos.
+- No cambies los nombres de campo, **salvo** para pasarlos a los de "Nombres de campo estándar" (y entonces actualiza el mail).
 - Solo arregla markup, labels, secciones y mail al estándar. Di al usuario qué cambiaste.
 
 ## Textos de dealers de botes / motos / etc.

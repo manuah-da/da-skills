@@ -18,6 +18,7 @@ el compilador de SCSS sigue funcionando igual. Tus sitios de WP Sync y el `style
 | `extension/` | La extensión WP Sync: su código y `wp-sync.vsix`, el archivo que se instala en VS Code. |
 | `tools/site-scrape/` | Script para copiar muchas páginas de un sitio viejo (lista de URLs). |
 | `tools/wp-post-bulk/` | Script para pasar un blog completo a Posts de WordPress. |
+| `tools/reviews-bulk/` | Script de consola para subir reviews en bulk al plugin Customer Reviews (y sacar las de un sitio DX1). |
 | `<Sitio>/stg/`, `<Sitio>/prd/` | Tus sitios conectados con WP Sync (no se suben al repo). |
 | `styles.scss` → `styles.css` | El CSS del sitio en curso; lo compila xampp como siempre. Se sube `styles.scss`; `styles.css` no. |
 | `urls.txt` | Lista de URLs de la migración en curso (la usa `tools/site-scrape`). |

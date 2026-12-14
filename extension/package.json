@@ -2,7 +2,7 @@
     "name": "wp-sync",
     "displayName": "WP Sync",
     "description": "Trae páginas, entradas, bloques y plantillas de WordPress a una carpeta, muestra los cambios como control de versiones y súbelos con una contraseña de aplicación.",
-    "version": "0.10.5",
+    "version": "0.10.6",
     "publisher": "local",
     "license": "UNLICENSED",
     "engines": {
@@ -14,7 +14,8 @@
     ],
     "main": "./src/extension.js",
     "activationEvents": [
-        "workspaceContains:**/.wpsync/config.json"
+        "workspaceContains:**/.wpsync/config.json",
+        "onStartupFinished"
     ],
     "contributes": {
         "commands": [

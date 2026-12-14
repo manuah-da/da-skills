@@ -17,6 +17,7 @@ Si eres una IA: lee este archivo completo y luego **solo** la nota que correspon
 | `extension/` | Código de la extensión WP Sync + `wp-sync.vsix` (el instalable) | sí |
 | `tools/site-scrape/` | Script que scrapea una lista de URLs para migrar un sitio | sí |
 | `tools/wp-post-bulk/` | Script para migrar un blog completo a Posts | sí (sin contenido de clientes) |
+| `tools/reviews-bulk/` | Script de consola para subir reviews en bulk (plugin Customer Reviews) | sí |
 | `<Sitio>/stg/`, `<Sitio>/prd/` | Carpetas de cada sitio creadas por WP Sync (`pages/`, `forms/`, `css/`, `media/`…) | no |
 | `styles.scss` | CSS global del sitio en curso, en SCSS (`docs/notas/scss-sitio.md`) | sí |
 | `styles.css` | Lo genera el compilador de xampp a partir de `styles.scss` | no |
@@ -49,6 +50,7 @@ El `.gitignore` de la raíz es una lista de lo que **sí** se sube: cualquier ot
 | Migrar una página de otro sitio de principio a fin | `.claude/skills/wp-sync-pages/SKILL.md` (flujo paso a paso) |
 | Migrar **muchas páginas** / un sitio (lista de URLs) | `docs/notas/migracion.md` (script `tools/site-scrape` → plan → adaptar → subir con WP Sync) |
 | Migrar **todo un blog** (artículos → Posts) en lote | `docs/notas/posts-bulk.md` (herramienta `tools/wp-post-bulk`) |
+| Migrar / subir **reviews** (plugin Customer Reviews) en bulk | `docs/notas/reviews.md` (herramienta `tools/reviews-bulk`) |
 | Cambiar la extensión WP Sync | `extension/readme.md` (sección Desarrollo) |
 
 ## Plantillas
