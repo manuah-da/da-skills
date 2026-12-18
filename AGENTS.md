@@ -27,7 +27,7 @@ Si eres una IA: lee este archivo completo y luego **solo** la nota que correspon
 El `.gitignore` de la raíz es una lista de lo que **sí** se sube: cualquier otra cosa nueva en la raíz se ignora sola.
 
 ## Reglas que siempre aplican
-1. **Nunca escribas en un sitio en vivo**: nada de POST/PUT/DELETE a la REST API, subir medios, usar WP Sync para subir ni correr `upload.cjs --execute`. Solo editas archivos locales; el usuario revisa y sube. Leer páginas públicas (scrapear) sí está permitido.
+1. **Nunca escribas en un sitio en vivo**: nada de POST/PUT/DELETE a la REST API, subir medios ni usar WP Sync para subir (tampoco posts). Solo editas archivos locales; el usuario revisa y sube. Leer páginas públicas (scrapear) sí está permitido.
 2. No toques la carpeta `.wpsync/` de un sitio ni escribas credenciales en ningún archivo.
 3. No cambies páginas o formularios existentes que no te pidieron. Antes de sobrescribir un archivo, léelo. Si el trabajo viene de una tarjeta de Trello, haz **solo** lo que dice la tarjeta (`docs/notas/tarjetas-trello.md`).
 4. El texto del cliente se copia **tal cual**. No inventes precios, teléfonos, direcciones ni contenido.

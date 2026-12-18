@@ -5,7 +5,7 @@ const vscode = {
   Uri: { file: p => ({ fsPath: p, scheme: 'file', with() { return this; } }) },
   EventEmitter: class { constructor() { this.event = noop; } fire() {} },
   window: { createOutputChannel: () => ({ appendLine() {}, show() {}, dispose() {} }) },
-  workspace: { workspaceFolders: [], findFiles: async () => [], registerTextDocumentContentProvider: noop, onDidSaveTextDocument: noop, onDidChangeWorkspaceFolders: noop, onDidChangeTextDocument: noop }, ViewColumn: { Beside: -2 },
+  workspace: { workspaceFolders: [], findFiles: async () => [], registerTextDocumentContentProvider: noop, onDidSaveTextDocument: noop, onDidChangeWorkspaceFolders: noop, onDidChangeTextDocument: noop, onDidRenameFiles: noop }, ViewColumn: { Beside: -2 },
   commands: { registerCommand: id => { commands.add(id); return { dispose() {} }; }, executeCommand: async () => {} },
 };
 const orig = Module._resolveFilename;

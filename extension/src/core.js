@@ -41,6 +41,13 @@ const LOCAL_ONLY_MSG = 'Los cambios en el CSS adicional son solo locales. Para a
 const CSS_TYPE = { slug: 'custom_css', name: 'CSS adicional (cambios solo locales)', restBase: 'css', ns: '', hierarchical: false, kind: 'customcss' };
 const STATUSES = 'publish,future,draft,pending,private';
 const FIELDS = 'id,slug,status,parent,title,modified,modified_gmt,content,link,type';
+// Posts live in folders: posts/<slug>/index.html (content) + posts/<slug>/post.json (title, date, categories…).
+const POST_FIELDS = FIELDS + ',date,excerpt,categories,featured_media';
+const POST_META = 'post.json';
+const POST_STATUSES = ['draft', 'publish', 'pending', 'private', 'future'];
+const isPostType = type => !!type && type.slug === 'post' && !type.kind;
+// Local images of a post folder (assets/foo.webp), as written in index.html or post.json.
+const ASSET_REF = /^(?:\.\/)?assets\/[^"'\s?#]+$/i;
 
 const MIME = {
   '.webp': 'image/webp', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.gif': 'image/gif',
@@ -432,11 +439,180 @@ class WpClient {
     } catch { return null; } // not accessible with these credentials
   }
 
+  // ---- posts: content + post.json ----
+  async categories() {
+    const out = [];
+    for (let page = 1; ; page++) {
+      const res = await this.request('wp/v2/categories', { query: { per_page: 100, page, _fields: 'id,slug,name' } });
+      out.push(...res.data);
+      if (page >= Number(res.headers.get('x-wp-totalpages') || 1) || !res.data.length) break;
+    }
+    return out;
+  }
+
+  // New category (Posts → Categories). If it already exists, returns that one.
+  async createCategory(name, slug) {
+    try {
+      return (await this.request('wp/v2/categories', { method: 'POST', body: { name, ...(slug ? { slug } : {}) } })).data;
+    } catch (e) {
+      if (e.code === 'term_exists') {
+        const c = findCategory(await this.categories(), slug || name);
+        if (c) return c;
+      }
+      if (e.status === 401 || e.status === 403) throw new WpError(`Tu usuario no puede crear categorías (${name}): créala en Entradas → Categorías.`, e.status, e.code);
+      throw e;
+    }
+  }
+
+  // Default category (Settings → Writing), so a post never ends up without one; null if unknown.
+  async defaultCategory(cats) {
+    try {
+      const id = Number((await this.request('wp/v2/settings', { query: { _fields: 'default_category' } })).data.default_category);
+      if (id) return id;
+    } catch { /* only admins can read settings */ }
+    const c = cats.find(x => x.slug === 'uncategorized');
+    return c ? c.id : null;
+  }
+
+  // Path of an upload on this site (/wp-content/uploads/…); full URL if it lives elsewhere (CDN).
+  uploadPath(url) {
+    try {
+      const u = new URL(url, this.site);
+      return sameSite(u.hostname, new URL(this.site).hostname) ? decodeURI(u.pathname) : u.href;
+    } catch { return String(url || ''); }
+  }
+
+  async mediaPaths(ids) {
+    const map = new Map();
+    const list = [...new Set(ids.filter(Boolean))];
+    for (let i = 0; i < list.length; i += 100) {
+      const { data } = await this.request('wp/v2/media', { query: { include: list.slice(i, i + 100).join(','), per_page: 100, _fields: 'id,source_url' } });
+      for (const m of data) map.set(m.id, this.uploadPath(m.source_url));
+    }
+    return map;
+  }
+
+  postMetaItem(p, cats, media) {
+    const slugOf = new Map(cats.map(c => [c.id, c.slug]));
+    const meta = {
+      title: titleOf(p),
+      status: p.status,
+      date: p.date || '',
+      excerpt: (p.excerpt && typeof p.excerpt === 'object' ? p.excerpt.raw : p.excerpt) || '',
+      categories: (p.categories || []).map(id => slugOf.get(id) || String(id)),
+      featured: p.featured_media ? (media.get(p.featured_media) || String(p.featured_media)) : '',
+    };
+    return {
+      id: `${p.id}:meta`, slug: p.slug, status: p.status, title: p.title, link: p.link, modified: p.modified, modified_gmt: p.modified_gmt,
+      content: { raw: serializePostMeta(meta) }, _metaOf: p.id, _entry: { part: 'meta', postId: p.id }, _featuredId: p.featured_media || 0,
+    };
+  }
+
+  async listPosts(type) {
+    const posts = [];
+    for (let page = 1; ; page++) {
+      const res = await this.listPage(type, { per_page: 100, page, _fields: POST_FIELDS });
+      posts.push(...res.data);
+      if (page >= res.totalPages || !res.data.length) break;
+    }
+    const cats = posts.some(p => (p.categories || []).length) ? await this.categories() : [];
+    const media = await this.mediaPaths(posts.map(p => p.featured_media));
+    return posts.flatMap(p => [p, this.postMetaItem(p, cats, media)]);
+  }
+
+  async getPostMeta(type, postId) {
+    const p = (await this.request(`${type.ns}/${type.restBase}/${postId}`, { query: { context: 'edit', _fields: POST_FIELDS } })).data;
+    return this.postMetaItem(p, (p.categories || []).length ? await this.categories() : [], await this.mediaPaths([p.featured_media]));
+  }
+
+  // Posts of this type with that slug (any status but trash).
+  async postsWithSlug(type, slug) {
+    return (await this.listPage(type, { slug, per_page: 100, _fields: 'id,slug,title,status' })).data;
+  }
+
+  // slug, slug-2, slug-3…: the first one no post of this type uses.
+  async freeSlug(type, slug) {
+    for (let n = 1; n < 100; n++) {
+      const s = n === 1 ? slug : `${slug}-${n}`;
+      if (!(await this.postsWithSlug(type, s)).length) return s;
+    }
+    throw new WpError(`No hay un slug libre para ${slug}`);
+  }
+
+  // Media library id of an upload path (/wp-content/uploads/2026/12/foo.webp).
+  async mediaIdFor(ref) {
+    if (/^\d+$/.test(String(ref))) return Number(ref);
+    const want = this.uploadPath(ref);
+    if (!/\/wp-content\/uploads\//.test(want)) throw new WpError(`"featured": ${ref} no es una imagen de la biblioteca (/wp-content/uploads/…).`);
+    const file = want.split('/').pop();
+    const base = file.replace(/\.\w+$/, '');
+    const candidates = [await this.findMedia(mediaSlug(file))].filter(Boolean);
+    if (!candidates.some(m => this.uploadPath(m.source_url) === want)) {
+      const { data } = await this.request('wp/v2/media', { query: { search: base.replace(/-(scaled|\d+x\d+)$/, ''), per_page: 100, _fields: 'id,slug,source_url' } });
+      candidates.push(...data);
+    }
+    const hit = candidates.find(m => this.uploadPath(m.source_url) === want);
+    if (!hit) throw new WpError(`"featured": no encontré ${file} en la biblioteca de medios. Súbela primero (Subir medios) o pon la imagen en assets/ del post.`);
+    return hit.id;
+  }
+
+  // post.json -> REST fields. `categories` (slugs or names) replaces the file's list; an empty list
+  // means the site's default category. `current` keeps an unchanged featured image.
+  async postFields(meta, { categories, current } = {}) {
+    const f = {};
+    if (meta.title != null) f.title = meta.title;
+    if (meta.status) f.status = meta.status;
+    if (meta.date) f.date = meta.date;
+    if (meta.excerpt != null) f.excerpt = meta.excerpt;
+    const refs = categories || meta.categories;
+    if (refs) {
+      const cats = await this.categories();
+      const ids = [], missing = [];
+      for (const s of refs) {
+        const c = findCategory(cats, s);
+        if (!c) missing.push(s); else if (!ids.includes(c.id)) ids.push(c.id);
+      }
+      if (missing.length) throw new WpError(`La categoría no existe en el sitio: ${missing.join(', ')}. Al subir con "Subir" te deja crearla; o cambia "categories" en post.json.`);
+      if (!ids.length) { const d = await this.defaultCategory(cats); if (d) ids.push(d); }
+      if (ids.length) f.categories = ids;
+    }
+    if (meta.featured != null) {
+      if (!meta.featured) f.featured_media = 0;
+      else if (current && current.featured && meta.featured === current.featured) f.featured_media = current.featuredId;
+      else f.featured_media = await this.mediaIdFor(meta.featured);
+    }
+    return f;
+  }
+
+  async savePostMeta(type, postId, text) {
+    const meta = parsePostMeta(text);
+    const before = await this.getPostMeta(type, postId);
+    const current = { featured: JSON.parse(before.content.raw).featured, featuredId: before._featuredId };
+    await this.request(`${type.ns}/${type.restBase}/${postId}`, { method: 'POST', body: await this.postFields(meta, { current }) });
+    return this.getPostMeta(type, postId);
+  }
+
+  // Sends one page/post/block to the WordPress trash (never deletes for good).
+  async trashItem(type, id) {
+    try { await this.request(`${type.ns}/${type.restBase}/${id}`, { method: 'DELETE' }); }
+    catch (e) {
+      if (e.code === 'rest_trash_not_supported' || e.status === 501) throw new WpError(`${type.name} no tiene papelera en este sitio; bórralo desde el admin.`, e.status, e.code);
+      throw e;
+    }
+  }
+
+  // Front page / posts page ids (needs an administrator; null if not readable).
+  async readingPages() {
+    try { return (await this.request('wp/v2/settings', { query: { _fields: 'page_on_front,page_for_posts' } })).data || null; }
+    catch { return null; }
+  }
+
   async listItems(type) {
     if (type.kind === 'widgets') return this.listWidgets();
     if (type.kind === 'customcss') return this.customCss();
     if (type.kind === 'menus') return this.listMenus();
     if (type.kind === 'cf7') return this.listForms();
+    if (isPostType(type)) return this.listPosts(type);
     const out = [];
     for (let page = 1; ; page++) {
       const res = await this.listPage(type, { per_page: 100, page, _fields: FIELDS });
@@ -456,6 +632,7 @@ class WpClient {
       const item = this.widgetItem((await this.request(`wp/v2/widgets/${id}`, { query: { context: 'edit' } })).data);
       return item || { content: { raw: '' } };
     }
+    if (isPostType(type) && /:meta$/.test(String(id))) return this.getPostMeta(type, parseInt(id, 10));
     return (await this.request(`${type.ns}/${type.restBase}/${id}`, { query: { context: 'edit', _fields: FIELDS } })).data;
   }
 
@@ -510,6 +687,77 @@ function titleFromContent(content) {
   const m = /<h1\b[^>]*>([\s\S]*?)<\/h1>/i.exec(content);
   return m ? m[1].replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim() : '';
 }
+
+// ---------- post.json ----------
+const META_KEYS = ['title', 'status', 'date', 'excerpt', 'categories', 'featured'];
+function serializePostMeta(m) {
+  const out = {};
+  for (const k of META_KEYS) out[k] = m[k] ?? (k === 'categories' ? [] : '');
+  return JSON.stringify(out, null, 2) + '\n';
+}
+
+// Validates post.json before anything reaches the site. Keys: title, status, date, excerpt, categories, featured, featuredAlt.
+function parsePostMeta(text) {
+  let m;
+  try { m = JSON.parse(text); } catch (e) { throw new WpError(`post.json no es JSON válido: ${e.message}`); }
+  if (!m || typeof m !== 'object' || Array.isArray(m)) throw new WpError('post.json debe ser un objeto { "title": …, "date": …, "categories": [ … ] }.');
+  for (const k of ['title', 'status', 'date', 'excerpt', 'featured', 'featuredAlt']) {
+    if (m[k] != null && typeof m[k] !== 'string') throw new WpError(`post.json: "${k}" debe ser texto.`);
+  }
+  if (m.status && !POST_STATUSES.includes(m.status)) throw new WpError(`post.json: "status" debe ser uno de ${POST_STATUSES.join(', ')}.`);
+  if (m.date && !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2})?$/.test(m.date)) throw new WpError(`post.json: "date" debe tener el formato 2026-01-02T10:00:00 (recibido: ${m.date}).`);
+  if (m.categories != null && (!Array.isArray(m.categories) || m.categories.some(c => typeof c !== 'string' || !c.trim()))) throw new WpError('post.json: "categories" debe ser una lista de slugs, por ejemplo ["news"].');
+  return m;
+}
+
+// A post.json category: its slug, its name (any case) or its id.
+function findCategory(cats, ref) {
+  const s = String(ref == null ? '' : ref).trim();
+  if (!s) return null;
+  const low = s.toLowerCase();
+  return cats.find(c => c.slug === s)
+    || cats.find(c => decodeEntities(c.name || '').toLowerCase() === low)
+    || cats.find(c => c.slug === slugify(s))
+    || (/^\d+$/.test(s) ? cats.find(c => c.id === Number(s)) : null)
+    || null;
+}
+
+// Local images a post folder still has to upload: "assets/foo.webp" refs in index.html and post.json.
+function postAssetRefs(html, metaText) {
+  const refs = new Map(); // ref -> alt
+  const re = /<img\b[^>]*>/gi;
+  let m;
+  while ((m = re.exec(html || ''))) {
+    const src = (/\bsrc\s*=\s*["']([^"']+)["']/i.exec(m[0]) || [])[1];
+    if (src && ASSET_REF.test(src)) refs.set(src, decodeEntities((/\balt\s*=\s*["']([^"']*)["']/i.exec(m[0]) || [])[1] || ''));
+  }
+  for (const a of (html || '').matchAll(/\b(?:href|src)\s*=\s*["']([^"']+)["']/gi)) if (ASSET_REF.test(a[1]) && !refs.has(a[1])) refs.set(a[1], '');
+  let featured = null;
+  if (metaText) {
+    try {
+      const meta = JSON.parse(metaText);
+      if (meta && typeof meta.featured === 'string' && ASSET_REF.test(meta.featured)) {
+        featured = meta.featured;
+        refs.set(featured, meta.featuredAlt || refs.get(featured) || meta.title || '');
+      }
+    } catch { /* validated when uploading */ }
+  }
+  return { refs, featured };
+}
+
+// Replaces local asset refs (src="assets/x.webp", "featured": "assets/x.webp") with uploaded paths.
+function replaceAssetRefs(text, map) {
+  let out = text;
+  for (const [ref, url] of map) {
+    const esc = ref.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    out = out.replace(new RegExp(`(["'])${esc}\\1`, 'g'), (_, q) => `${q}${url}${q}`);
+  }
+  return out;
+}
+
+const slugify = s => String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9_-]+/g, '-').replace(/-+/g, '-').replace(/^-|-$/g, '');
+const titleKey = s => decodeEntities(String(s || '')).toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+const escRe = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 class SiteRepo {
   constructor(root) {
@@ -572,18 +820,19 @@ class SiteRepo {
 
   folderOf(type) { return safeSegment(type.restBase) || type.slug; }
 
-  // Local changes: modified / deleted tracked files, and new .html files in the type folders.
+  // Local changes: modified / deleted tracked files, new files in the type folders, and renames
+  // (a tracked file that is gone + a new file of the same kind: renamed in VS Code, or same content).
   status() {
     const cfg = this.loadConfig();
     const state = this.loadState();
+    const types = new Map(cfg.types.map(t => [t.slug, t]));
     const out = [];
     for (const [rel, entry] of Object.entries(state.items)) {
       const local = this.readLocal(rel);
-      if (local === null) out.push({ rel, kind: 'deleted', entry });
+      if (local === null) out.push({ rel, kind: 'deleted', entry, trashable: this.isTrashable(entry, types.get(entry.type)) });
       else if (!same(local, this.readBase(rel))) out.push({ rel, kind: 'modified', entry });
     }
     for (const type of cfg.types.filter(isCreatable)) {
-      const folder = this.folderOf(type);
       const walk = dir => {
         let names;
         try { names = fs.readdirSync(dir, { withFileTypes: true }); } catch { return; }
@@ -593,11 +842,11 @@ class SiteRepo {
           if (d.isDirectory()) walk(full);
           else if (/\.html$/i.test(d.name)) {
             const rel = this.relOf(full);
-            if (!state.items[rel]) out.push({ rel, kind: 'added', type });
+            if (!state.items[rel] && this.isNewItemPath(type, rel)) out.push({ rel, kind: 'added', type });
           }
         }
       };
-      walk(path.join(this.root, folder));
+      walk(path.join(this.root, this.folderOf(type)));
     }
     // New Contact Form 7 forms: forms/<folder>/form.html not yet linked to a form.
     const cf7 = cfg.types.find(t => t.kind === 'cf7');
@@ -609,26 +858,124 @@ class SiteRepo {
         if (!state.items[rel] && fs.existsSync(this.abs(rel))) out.push({ rel, kind: 'added', type: cf7 });
       }
     }
-    return out.sort((a, b) => a.rel.localeCompare(b.rel));
+    // Renames: the gone file + the new one become one "renamed" change (pushing it changes the slug).
+    const hints = state.renames || {};
+    const gone = out.filter(c => c.kind === 'deleted' && c.trashable);
+    for (const a of out.filter(c => c.kind === 'added' && isCreatable(c.type))) {
+      const fits = d => !d.paired && d.entry.type === a.type.slug && this.renameFits(d.rel, a.rel, a.type);
+      const hinted = hints[a.rel] ? gone.find(x => x.rel === hints[a.rel] && !x.paired && x.entry.type === a.type.slug) : null;
+      if (hinted && !this.renameFits(hinted.rel, a.rel, a.type)) {
+        // Moved to another folder (another parent page): not a slug change, and not a delete + new either.
+        hinted.trashable = false;
+        hinted.movedTo = a.rel;
+        a.movedFrom = hinted.rel;
+        continue;
+      }
+      let d = hinted;
+      if (!d) {
+        const text = this.readLocal(a.rel);
+        const twins = gone.filter(x => fits(x) && same(text, this.readBase(x.rel)));
+        if (twins.length === 1) d = twins[0];
+      }
+      if (!d) continue;
+      d.paired = true;
+      Object.assign(a, { kind: 'renamed', from: d.rel, entry: d.entry });
+    }
+    // post.json of a post folder that is gone or renamed goes with its index.html.
+    const covered = new Set(out.filter(c => c.paired).map(c => c.rel).concat(out.filter(c => c.kind === 'deleted' && c.trashable).map(c => c.rel)));
+    return out
+      .filter(c => !c.paired && !(c.kind === 'deleted' && c.entry.part === 'meta' && covered.has(c.rel.replace(/[^/]+$/, 'index.html'))))
+      .sort((a, b) => a.rel.localeCompare(b.rel));
+  }
+
+  // pages/x.html, pages/a/b.html… ; posts: posts/x.html or posts/x/index.html (a post folder).
+  isNewItemPath(type, rel) {
+    const parts = rel.split('/');
+    if (isPostType(type)) return parts.length === 2 || (parts.length === 3 && parts[2] === 'index.html');
+    return true;
+  }
+
+  isTrashable(entry, type) { return !!type && isCreatable(type) && entry.part !== 'meta' && !entry.readOnly; }
+
+  // A rename only changes the slug: same folder (a page keeps its parent page).
+  renameFits(from, to, type) {
+    if (from === to) return false;
+    if (isPostType(type)) return true;
+    return path.posix.dirname(from) === path.posix.dirname(to);
+  }
+
+  slugOfRel(rel, type) {
+    const parts = rel.split('/');
+    if (isPostType(type) && parts.length === 3 && parts[2] === 'index.html') return parts[1];
+    return parts[parts.length - 1].replace(/\.html$/i, '');
+  }
+
+  relWithSlug(rel, slug, type) {
+    const parts = rel.split('/');
+    if (isPostType(type) && parts.length === 3 && parts[2] === 'index.html') return `${parts[0]}/${slug}/index.html`;
+    return `${parts.slice(0, -1).join('/')}/${slug}.html`;
+  }
+
+  // The tracked file a new file was renamed from (null if it is really new).
+  renameSource(rel) {
+    const state = this.loadState();
+    if (!Object.keys(state.items).some(r => !fs.existsSync(this.abs(r)))) return null; // nothing gone, nothing renamed
+    const c = this.status().find(x => x.rel === rel && x.kind === 'renamed');
+    return c ? c.from : null;
+  }
+
+  // Called when VS Code renames/moves a file or folder of the site: remembers where tracked files went,
+  // so a rename with edits is still recognized (renames done elsewhere are matched by content).
+  recordRename(oldFile, newFile) {
+    const o = this.relOf(oldFile), n = this.relOf(newFile);
+    if (!o || !n || o.startsWith(META_DIR) || n.startsWith(META_DIR)) return false;
+    const state = this.loadState();
+    const before = state.renames || {};
+    const hints = {};
+    const under = r => r === o || r.startsWith(o + '/');
+    const moved = r => n + r.slice(o.length);
+    let changed = false;
+    for (const [k, v] of Object.entries(before)) {
+      if (under(k)) { hints[moved(k)] = v; changed = true; } else hints[k] = v; // renamed again
+    }
+    for (const r of Object.keys(state.items)) if (under(r)) { hints[moved(r)] = r; changed = true; }
+    for (const [k, v] of Object.entries(hints)) if (k === v) delete hints[k]; // renamed back
+    if (!changed) return false;
+    state.renames = hints;
+    this.saveState(state);
+    return true;
   }
 
   // Assigns <folder>/<route>.html to every item, avoiding paths owned by something else.
+  // Posts: <folder>/<slug>/index.html + post.json. A local post folder with that slug that is not linked
+  // yet is the same post (pull links it instead of making a second copy).
   computePaths(type, items, state, used) {
     const byId = new Map(items.map(i => [i.id, i]));
     const owner = new Map(Object.entries(state.items).map(([rel, e]) => [rel, `${e.type}:${e.id}`]));
     const segment = i => safeSegment(i.slug) || `${i.status || 'item'}-${String(i.id).replace(/[^\w-]/g, '-')}`;
+    const post = isPostType(type);
     const paths = new Map();
     for (const item of items) {
-      const parts = [];
-      const seen = new Set();
-      for (let cur = item; cur && !seen.has(cur.id); cur = type.hierarchical ? byId.get(cur.parent) : null) {
-        seen.add(cur.id);
-        parts.unshift(segment(cur));
-      }
       const key = `${type.slug}:${item.id}`;
-      const taken = rel => used.has(rel) || (owner.has(rel) ? owner.get(rel) !== key : fs.existsSync(this.abs(rel)));
-      let rel = item._rel || `${this.folderOf(type)}/${parts.join('/')}.html`;
-      if (taken(rel)) rel = rel.replace(/(\.\w+)$/, `--${String(item.id).replace(/[^\w-]/g, '-')}$1`);
+      const ownedByOther = (rel, k = key) => used.has(rel) || (owner.has(rel) && owner.get(rel) !== k);
+      let rel;
+      if (item._metaOf != null) {
+        const content = paths.get(item._metaOf);
+        rel = content ? content.replace(/[^/]+$/, POST_META) : `${this.folderOf(type)}/${segment(item)}--${item._metaOf}/${POST_META}`;
+      } else if (post) {
+        const dir = `${this.folderOf(type)}/${segment(item)}`;
+        rel = `${dir}/index.html`;
+        if (ownedByOther(rel) || ownedByOther(`${dir}/${POST_META}`, `${key}:meta`)) rel = `${dir}--${item.id}/index.html`;
+      } else {
+        const parts = [];
+        const seen = new Set();
+        for (let cur = item; cur && !seen.has(cur.id); cur = type.hierarchical ? byId.get(cur.parent) : null) {
+          seen.add(cur.id);
+          parts.unshift(segment(cur));
+        }
+        rel = item._rel || `${this.folderOf(type)}/${parts.join('/')}.html`;
+        if (ownedByOther(rel) || (!owner.has(rel) && fs.existsSync(this.abs(rel)))) rel = rel.replace(/(\.\w+)$/, `--${String(item.id).replace(/[^\w-]/g, '-')}$1`);
+      }
       used.add(rel);
       paths.set(item.id, rel);
     }
@@ -643,7 +990,7 @@ class SiteRepo {
     const seen = new Set();
     const used = new Set();
     const toRemove = [];
-    const report = { added: [], updated: [], unchanged: 0, keptLocal: [], conflicts: [], moved: [], removed: [], keptRemoved: [], errors: [] };
+    const report = { added: [], updated: [], unchanged: 0, keptLocal: [], conflicts: [], moved: [], removed: [], keptRemoved: [], linked: [], errors: [] };
 
     for (const type of cfg.types) {
       progress(`Descargando ${type.name}…`);
@@ -664,8 +1011,12 @@ class SiteRepo {
         const entry = { type: type.slug, id: item.id, status: item.status || null, title: titleOf(item), link: item.link || null, parent: item.parent || 0, modified: item.modified_gmt || item.modified || null, ...(item._entry || {}) };
 
         if (!oldRel) {
-          this.writeLocal(rel, remote); this.writeBase(rel, remote);
-          next[rel] = entry; report.added.push(rel);
+          // A local post folder with this slug, not linked yet: it is this post. Keep the local text
+          // (it shows up as a change against the site) instead of making a second copy.
+          const existing = isPostType(type) ? this.readLocal(rel) : null;
+          if (existing !== null && !same(existing, remote)) { this.writeBase(rel, remote); report.linked.push(rel); }
+          else { this.writeLocal(rel, remote); this.writeBase(rel, remote); report.added.push(rel); }
+          next[rel] = entry;
           continue;
         }
         const base = norm(this.readBase(oldRel));
@@ -674,6 +1025,9 @@ class SiteRepo {
         const localChanged = local !== null && !same(local, base);
         const remoteChanged = !same(remote, base);
         const moving = oldRel !== rel;
+
+        // Deleted here and unchanged there: the deletion (or rename) waits for Subir.
+        if (local === null && !remoteChanged) { next[oldRel] = entry; continue; }
 
         if (!localChanged || same(local, remote)) {
           this.writeLocal(rel, remote); this.writeBase(rel, remote);
@@ -704,20 +1058,28 @@ class SiteRepo {
       this.removeBase(rel);
     }
 
-    this.saveState({ items: next, pulledAt: new Date().toISOString() });
+    // Pending renames whose old file is still gone and whose new file is still there.
+    const renames = {};
+    for (const [n, o] of Object.entries(state.renames || {})) if (next[o] && this.readLocal(o) === null && this.readLocal(n) !== null) renames[n] = o;
+    this.saveState({ items: next, pulledAt: new Date().toISOString(), ...(Object.keys(renames).length ? { renames } : {}) });
     // Local-only copies (Additional CSS) stay editable (older versions marked them read-only).
     for (const [rel, e] of Object.entries(next)) if (e.readOnly) { try { fs.chmodSync(this.abs(rel), 0o644); } catch { /* ignore */ } }
     return report;
   }
 
-  // Uploads one file. Returns { result: 'pushed'|'created'|'conflict'|'skipped', ... }.
-  async pushOne(client, rel, { force = false } = {}) {
+  // Uploads one file. Returns { result: 'pushed'|'created'|'renamed'|'trashed'|'conflict'|'skipped', ... }.
+  // Options chosen when uploading: `status` ('draft'|'publish') for new pages/posts, `categories` (slugs)
+  // for new posts, `publish` to publish existing drafts that are uploaded.
+  async pushOne(client, rel, { force = false, status = null, categories = null, publish = false } = {}) {
     const cfg = this.loadConfig();
     const state = this.loadState();
-    const localRaw = this.readLocal(rel);
-    if (localRaw === null) return { result: 'skipped', message: 'El archivo no existe localmente (usa Descartar o Traer para recuperarlo; borrar en el sitio se hace desde el admin).' };
-    const local = norm(localRaw);
     const entry = state.items[rel];
+    const localRaw = this.readLocal(rel);
+    if (localRaw === null) {
+      if (entry) return this.trashOne(client, rel);
+      return { result: 'skipped', message: 'El archivo no existe localmente.' };
+    }
+    const local = norm(localRaw);
 
     if (entry) {
       const type = cfg.types.find(t => t.slug === entry.type);
@@ -728,12 +1090,21 @@ class SiteRepo {
       const current = await client.getItem(type, entry.id);
       const remote = norm(current.content && current.content.raw);
       if (!same(remote, base) && !same(remote, local) && !force) return { result: 'conflict', remote, entry };
+      const publishing = publish && this.canPublish(entry, type);
       const saved = type.kind === 'widgets' ? await client.saveWidget(entry, local)
         : type.kind === 'menus' ? await client.saveMenu(entry, local)
         : type.kind === 'cf7' ? await client.saveFormPart(entry, local)
-          : await client.saveItem(type, entry.id, { content: local });
-      return this.afterSave(state, rel, entry, saved, local, 'pushed');
+        : entry.part === 'meta' ? await client.savePostMeta(type, entry.postId, local)
+          : await client.saveItem(type, entry.id, { content: local, ...(publishing ? { status: 'publish' } : {}) });
+      const res = this.afterSave(state, rel, entry, saved, local, 'pushed');
+      if (publishing && isPostType(type)) await this.refreshPostMeta(client, type, entry.id, rel);
+      return res;
     }
+
+    const from = this.renameSource(rel);
+    if (from) return this.renameOne(client, from, rel, { force, publish });
+    const moved = this.status().find(x => x.rel === rel && x.movedFrom);
+    if (moved) return { result: 'skipped', message: `Lo moviste desde ${moved.movedFrom}: cambiar de carpeta (de página padre) no se hace desde aquí. Regrésalo a su carpeta y cámbialo en el admin.` };
 
     const parts = rel.split('/');
     const cf7 = cfg.types.find(t => t.kind === 'cf7');
@@ -743,6 +1114,7 @@ class SiteRepo {
     }
     const type = cfg.types.find(t => this.folderOf(t) === parts[0]);
     if (!type || !isCreatable(type)) return { result: 'skipped', message: 'Solo se pueden crear archivos nuevos dentro de una carpeta de páginas, entradas o bloques.' };
+    if (isPostType(type)) return this.createPost(client, rel, { status, categories });
     const slug = parts[parts.length - 1].replace(/\.html$/i, '');
     let parent = 0;
     if (parts.length > 2) {
@@ -752,11 +1124,216 @@ class SiteRepo {
       parent = parentEntry.id;
     }
     const title = titleFromContent(local) || slug.replace(/[-_]+/g, ' ').replace(/\b\w/g, c => c.toUpperCase());
-    const fields = { title, content: local, status: type.slug === 'wp_block' ? 'publish' : 'draft' };
+    const fields = { title, content: local, status: type.slug === 'wp_block' ? 'publish' : status || 'draft' };
     if (type.slug !== 'wp_block') fields.slug = slug;
     if (parent) fields.parent = parent;
     const saved = await client.saveItem(type, null, fields);
     return this.afterSave(state, rel, { type: type.slug, id: saved.id }, saved, local, 'created');
+  }
+
+  // New post from posts/<slug>/index.html + post.json (or a single posts/<slug>.html).
+  // A post already on the site with the same slug and title is not created again; another one with
+  // that slug gets <slug>-2, -3… The folder ends up named after the final slug.
+  async createPost(client, rel, { status, categories } = {}) {
+    const cfg = this.loadConfig();
+    const state = this.loadState();
+    const type = cfg.types.find(isPostType);
+    const folder = this.folderOf(type);
+    const parts = rel.split('/');
+    const flat = parts.length === 2;
+    if (!flat && parts.length !== 3) return { result: 'skipped', message: `Un post nuevo va en ${folder}/<slug>/index.html, con su post.json al lado.` };
+    const dir = flat ? null : `${parts[0]}/${parts[1]}`;
+    const htmlRel = flat ? rel : `${dir}/index.html`;
+    const metaRel = flat ? null : `${dir}/${POST_META}`;
+    if (state.items[htmlRel] || (metaRel && state.items[metaRel])) return { result: 'skipped', message: 'Esta carpeta ya está ligada a un post del sitio; sube su index.html o post.json.' };
+    const html = this.readLocal(htmlRel);
+    if (html === null) return { result: 'skipped', message: 'Falta index.html en la carpeta del post.' };
+    const metaText = metaRel ? this.readLocal(metaRel) : null;
+    const meta = metaText !== null ? parsePostMeta(metaText) : {};
+    const pending = postAssetRefs(html, metaText);
+    if (pending.refs.size) return { result: 'skipped', message: `Tiene imágenes de assets/ sin subir: ${[...pending.refs.keys()].join(', ')}.` };
+    const slug0 = slugify(flat ? parts[1].replace(/\.html$/i, '') : parts[1]);
+    if (!slug0) return { result: 'skipped', message: 'El nombre de la carpeta no sirve como slug.' };
+    const title = meta.title || titleFromContent(html) || slug0.replace(/[-_]+/g, ' ').replace(/\b\w/g, c => c.toUpperCase());
+
+    const withSlug = await client.postsWithSlug(type, slug0);
+    const twin = withSlug.find(p => titleKey(titleOf(p)) === titleKey(title));
+    if (twin) return { result: 'skipped', message: `Ya está en el sitio (id ${twin.id}, mismo slug y título); no se creó otro. Usa Traer para ligar esta carpeta con ese post.` };
+    const slug = withSlug.length ? await client.freeSlug(type, slug0) : slug0;
+    const fields = await client.postFields({ ...meta, title, status: status || meta.status || 'draft' }, { categories });
+    Object.assign(fields, { slug, content: norm(html) });
+    const saved = await client.saveItem(type, null, fields);
+
+    const finalSlug = saved.slug || slug;
+    let target = `${folder}/${safeSegment(finalSlug) || finalSlug}`;
+    const busy = t => t !== dir && (fs.existsSync(this.abs(t)) || Object.keys(state.items).some(r => r.startsWith(t + '/')));
+    if (busy(target)) target = `${folder}/${finalSlug}--${saved.id}`;
+    if (flat) this.removeLocal(htmlRel);
+    else if (target !== dir) fs.renameSync(this.abs(dir), this.abs(target));
+    const metaItem = await client.getPostMeta(type, saved.id);
+    const newHtml = `${target}/index.html`, newMeta = `${target}/${POST_META}`;
+    const raw = norm(saved.content && saved.content.raw), mraw = norm(metaItem.content.raw);
+    this.writeLocal(newHtml, raw); this.writeBase(newHtml, raw);
+    this.writeLocal(newMeta, mraw); this.writeBase(newMeta, mraw);
+    const common = { type: type.slug, status: saved.status || null, title: titleOf(saved), link: saved.link || null, parent: 0, modified: saved.modified_gmt || saved.modified || null };
+    state.items[newHtml] = { ...common, id: saved.id };
+    state.items[newMeta] = { ...common, id: `${saved.id}:meta`, part: 'meta', postId: saved.id };
+    this.saveState(state);
+    return { result: 'created', rel: newHtml, entry: state.items[newHtml], normalized: true, slug: finalSlug, slugChanged: finalSlug !== slug0 ? `${slug0} → ${finalSlug}` : null, warnings: [] };
+  }
+
+  // Renamed file (or post folder) = new slug for the same page/post. Children of a page move with it.
+  async renameOne(client, from, rel, { force = false, publish = false } = {}) {
+    const cfg = this.loadConfig();
+    const state = this.loadState();
+    const entry = state.items[from];
+    const type = entry && cfg.types.find(t => t.slug === entry.type);
+    if (!type) return { result: 'skipped', message: 'No se encontró el archivo original de este renombre.' };
+    const local = norm(this.readLocal(rel));
+    const base = norm(this.readBase(from));
+    const current = await client.getItem(type, entry.id);
+    const remote = norm(current.content && current.content.raw);
+    if (!same(remote, base) && !same(remote, local) && !force) return { result: 'conflict', remote, entry };
+    const slug = slugify(this.slugOfRel(rel, type));
+    if (!slug) return { result: 'skipped', message: 'El nombre nuevo no sirve como slug.' };
+    const fields = { slug };
+    if (!same(local, base)) fields.content = local;
+    if (publish && this.canPublish(entry, type)) fields.status = 'publish';
+    const saved = await client.saveItem(type, entry.id, fields);
+
+    // WordPress may adjust the slug (already taken → -2): the file follows it.
+    let target = rel;
+    if (saved.slug && saved.slug !== this.slugOfRel(rel, type)) {
+      const alt = this.relWithSlug(rel, saved.slug, type);
+      const folderOf = r => (isPostType(type) && /\/index\.html$/.test(r) ? r.replace(/\/index\.html$/, '') : r);
+      if (!fs.existsSync(this.abs(folderOf(alt)))) { fs.renameSync(this.abs(folderOf(rel)), this.abs(folderOf(alt))); target = alt; }
+    }
+    delete state.items[from];
+    this.removeBase(from);
+    let metaTo = null;
+    const metaFrom = from.replace(/[^/]+$/, POST_META);
+    if (isPostType(type) && /\/index\.html$/.test(from) && state.items[metaFrom]) {
+      metaTo = target.replace(/[^/]+$/, POST_META);
+      const metaBase = this.readBase(metaFrom);
+      state.items[metaTo] = state.items[metaFrom];
+      delete state.items[metaFrom];
+      this.removeBase(metaFrom);
+      this.writeBase(metaTo, metaBase ?? '');
+    }
+    if (state.renames) for (const k of Object.keys(state.renames)) if ([from, metaFrom].includes(state.renames[k])) delete state.renames[k];
+    const oldLink = entry.link;
+    const res = this.afterSave(state, target, entry, saved, local, 'renamed');
+    const moved = type.hierarchical ? this.moveChildren(from.replace(/\.html$/i, ''), target.replace(/\.html$/i, '')) : null;
+    const warnings = [...res.warnings];
+    if (metaTo && this.readLocal(metaTo) !== null && !same(this.readLocal(metaTo), this.readBase(metaTo))) {
+      const m = await this.pushOne(client, metaTo, { force });
+      if (m.result !== 'pushed') warnings.push(`${metaTo}: ${m.message || m.result}`);
+    } else if (metaTo) await this.refreshPostMeta(client, type, entry.id, target);
+    return { ...res, rel: target, from, oldLink, newLink: res.entry.link, movedChildren: moved, warnings };
+  }
+
+  // pages/old/ (child pages) → pages/new/ after the parent's slug changed.
+  moveChildren(oldDir, newDir) {
+    if (oldDir === newDir || !fs.existsSync(this.abs(oldDir)) || fs.existsSync(this.abs(newDir))) return null;
+    fs.renameSync(this.abs(oldDir), this.abs(newDir));
+    if (fs.existsSync(this.baseAbs(oldDir))) {
+      fs.mkdirSync(path.dirname(this.baseAbs(newDir)), { recursive: true });
+      fs.renameSync(this.baseAbs(oldDir), this.baseAbs(newDir));
+    }
+    const state = this.loadState();
+    const items = {};
+    for (const [r, e] of Object.entries(state.items)) items[r.startsWith(oldDir + '/') ? newDir + r.slice(oldDir.length) : r] = e;
+    state.items = items;
+    this.saveState(state);
+    return `${oldDir}/ → ${newDir}/`;
+  }
+
+  // Draft / pending page or post that "Publicar" applies to.
+  canPublish(entry, type) { return !!type && isCreatable(type) && type.slug !== 'wp_block' && entry.part !== 'meta' && ['draft', 'pending'].includes(entry.status); }
+
+  // After the post itself changed on the site (published, slug): its post.json follows, unless edited here.
+  async refreshPostMeta(client, type, postId, htmlRel) {
+    const metaRel = htmlRel.replace(/[^/]+$/, POST_META);
+    const state = this.loadState();
+    const entry = state.items[metaRel];
+    if (!entry || !/\/index\.html$/.test(htmlRel)) return;
+    const local = this.readLocal(metaRel);
+    if (local !== null && !same(local, this.readBase(metaRel))) return;
+    const item = await client.getPostMeta(type, postId);
+    const raw = norm(item.content.raw);
+    this.writeLocal(metaRel, raw); this.writeBase(metaRel, raw);
+    state.items[metaRel] = { ...entry, status: item.status || entry.status, link: item.link || entry.link, modified: item.modified_gmt || item.modified || entry.modified };
+    this.saveState(state);
+  }
+
+  // Deleted locally → WordPress trash (restorable there). Only pages, posts and blocks.
+  async trashOne(client, rel) {
+    const cfg = this.loadConfig();
+    const state = this.loadState();
+    const entry = state.items[rel];
+    if (!entry) return { result: 'skipped', message: 'No está ligado a nada del sitio.' };
+    const type = cfg.types.find(t => t.slug === entry.type);
+    if (entry.part === 'meta') return { result: 'skipped', message: 'Falta post.json. Para mandar el post a la papelera borra su carpeta completa; para recuperar post.json usa Descartar.' };
+    if (!this.isTrashable(entry, type)) return { result: 'skipped', message: 'Esto no se borra desde aquí (formularios, menús, widgets, plantillas y CSS se borran en el admin). Usa Descartar para recuperar el archivo.' };
+    const moved = state.renames && Object.values(state.renames).includes(rel) ? this.status().find(x => x.rel === rel && x.movedTo) : null;
+    if (moved) return { result: 'skipped', message: `Lo moviste a ${moved.movedTo}: cambiar de carpeta (de página padre) no se hace desde aquí. Regrésalo a su carpeta y cámbialo en el admin.` };
+    const kids = Object.entries(state.items).filter(([, e]) => e.type === entry.type && e.parent === entry.id && e.part !== 'meta');
+    if (kids.length) return { result: 'skipped', message: `Tiene páginas hijas (${kids.map(k => k[0]).join(', ')}). Bórralas primero o cámbialas de padre en el admin.` };
+    const reading = await client.readingPages();
+    const home = normalizeSite(cfg.site) + '/';
+    if ((reading && [reading.page_on_front, reading.page_for_posts].includes(entry.id)) || (entry.link && entry.link.replace(/\/?$/, '/') === home)) {
+      return { result: 'skipped', message: 'Es la página de inicio o la del blog (Ajustes → Lectura); no se manda a la papelera.' };
+    }
+    const current = await client.getItem(type, entry.id);
+    if (!same(norm(current.content && current.content.raw), norm(this.readBase(rel)))) {
+      return { result: 'skipped', message: 'Cambió en el sitio desde que lo trajiste. Usa Descartar (trae la versión del sitio) y revisa antes de borrarlo.' };
+    }
+    await client.trashItem(type, entry.id);
+    delete state.items[rel];
+    this.removeBase(rel);
+    const metaRel = rel.replace(/[^/]+$/, POST_META);
+    if (isPostType(type) && /\/index\.html$/.test(rel) && state.items[metaRel]) {
+      const m = this.readLocal(metaRel);
+      if (m !== null && same(m, this.readBase(metaRel))) this.removeLocal(metaRel);
+      delete state.items[metaRel];
+      this.removeBase(metaRel);
+    }
+    if (state.renames) for (const k of Object.keys(state.renames)) if ([rel, metaRel].includes(state.renames[k])) delete state.renames[k];
+    this.saveState(state);
+    return { result: 'trashed', entry };
+  }
+
+  // Local .html/.json files that link to oldUrl (exact path; with `children`, also the paths under it).
+  // With newUrl, rewrites those links. Returns [{ rel, count }].
+  relink(oldUrl, newUrl = null, { children = false } = {}) {
+    let from, to = null, host;
+    try {
+      const u = new URL(oldUrl);
+      from = decodeURI(u.pathname).replace(/\/+$/, '');
+      host = u.host.replace(/^www\./, '');
+      if (newUrl) to = decodeURI(new URL(newUrl).pathname).replace(/\/+$/, '');
+    } catch { return []; }
+    if (!from || from === to) return []; // home page
+    const end = children ? '(?=[/"\'#?\\s)<]|$)' : '(?=/?(?:["\'#?\\s)<]|$))';
+    const re = new RegExp(`(["'(=\\s](?:https?://(?:www\\.)?${escRe(host)})?)${escRe(from)}${end}`, 'g');
+    const hits = [];
+    const walk = dir => {
+      let list;
+      try { list = fs.readdirSync(dir, { withFileTypes: true }); } catch { return; }
+      for (const d of list) {
+        if (d.name.startsWith('.') || d.name === 'node_modules' || d.name === 'media') continue;
+        const full = path.join(dir, d.name);
+        if (d.isDirectory()) { walk(full); continue; }
+        if (!/\.(html|json)$/i.test(d.name)) continue;
+        const text = fs.readFileSync(full, 'utf8');
+        const found = text.match(re);
+        if (!found) continue;
+        hits.push({ rel: this.relOf(full), count: found.length });
+        if (to !== null) fs.writeFileSync(full, text.replace(re, (_, pre) => pre + to));
+      }
+    };
+    walk(this.root);
+    return hits;
   }
 
   async createForm(client, state, folder) {
@@ -830,10 +1407,24 @@ class SiteRepo {
   }
 
   // Restores a tracked file to the site version, or deletes a new (untracked) file.
+  // A renamed file goes back to its old name (site version); a new file is deleted.
   discard(rel) {
     const entry = this.entryOf(rel);
-    if (!entry) return this.removeLocal(rel);
-    this.writeLocal(rel, this.readBase(rel) ?? '');
+    if (entry) return this.writeLocal(rel, this.readBase(rel) ?? '');
+    const from = this.renameSource(rel);
+    if (!from) return this.removeLocal(rel);
+    const state = this.loadState();
+    this.writeLocal(from, this.readBase(from) ?? '');
+    this.removeLocal(rel);
+    const metaFrom = from.replace(/[^/]+$/, POST_META), metaNew = rel.replace(/[^/]+$/, POST_META);
+    if (/\/index\.html$/.test(from) && state.items[metaFrom]) {
+      if (this.readLocal(metaFrom) === null) this.writeLocal(metaFrom, this.readBase(metaFrom) ?? '');
+      if (/\/index\.html$/.test(rel) && !state.items[metaNew]) this.removeLocal(metaNew);
+    }
+    if (state.renames) {
+      delete state.renames[rel]; delete state.renames[metaNew];
+      this.saveState(state);
+    }
   }
 }
 
@@ -1002,4 +1593,4 @@ function planLatest(repos) {
   return { plan, onlyIn, keptLocal, ties };
 }
 
-module.exports = { hostBase, folderKey, sameSite, LOCAL_ONLY_MSG, serializeMenu, parseMenu, prettyCss, planLatest, swapSiteUrl, siteFolder, envOf, decodeEntities, siteLabel, MIME, isMediaFile, mediaSlug, altFromName, WpClient, WpError, SiteRepo, normalizeSite, folderNameForSite, isCreatable, checkInlineScripts, titleOf, norm, DEFAULT_TYPES, TEMPLATE_TYPES, META_DIR };
+module.exports = { isPostType, findCategory, postAssetRefs, replaceAssetRefs, parsePostMeta, serializePostMeta, slugify, POST_META, hostBase, folderKey, sameSite, LOCAL_ONLY_MSG, serializeMenu, parseMenu, prettyCss, planLatest, swapSiteUrl, siteFolder, envOf, decodeEntities, siteLabel, MIME, isMediaFile, mediaSlug, altFromName, WpClient, WpError, SiteRepo, normalizeSite, folderNameForSite, isCreatable, checkInlineScripts, titleOf, norm, DEFAULT_TYPES, TEMPLATE_TYPES, META_DIR };

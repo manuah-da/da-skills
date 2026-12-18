@@ -1,7 +1,7 @@
 // Media rules: which files are converted, uploaded as they are, or blocked.
 const assert = require('node:assert/strict');
 const path = require('node:path');
-const { planMedia, webpName, webpTargets, inMediaFolder, MAX_VIDEO_BYTES } = require('../src/optimize');
+const { planMedia, webpName, webpTargets, inMediaFolder, splitMediaFolder, MAX_VIDEO_BYTES } = require('../src/optimize');
 const { isMediaFile } = require('../src/core');
 
 const MB = 1024 * 1024;
@@ -43,6 +43,15 @@ assert.ok(!inMediaFolder(path.join(site, 'forms', 'contacto', 'settings.txt'), s
 assert.ok(!inMediaFolder(path.join(site, 'pages', 'media.html'), site));
 assert.ok(!inMediaFolder(path.join(site, 'media-old', 'a.png'), site));
 assert.ok(!inMediaFolder(path.resolve('Downloads', 'media', 'a.png'), site), "another site's or anyone else's media folder");
+
+// Subir medios only takes what is in media/: a post's assets/, pages or Downloads are left out
+{
+  const files = ['media/hero.png', 'media/promo/clip.mp4', 'posts/spring/assets/featured.jpg', 'pages/logo.png'].map(r => ({ file: path.join(site, ...r.split('/')), size: 1 }));
+  files.push({ file: path.resolve('Downloads', 'flyer.pdf'), size: 1 });
+  const { inside, outside } = splitMediaFolder(files, site);
+  assert.deepEqual(inside.map(f => path.basename(f.file)), ['hero.png', 'clip.mp4']);
+  assert.deepEqual(outside.map(f => path.basename(f.file)), ['featured.jpg', 'logo.png', 'flyer.pdf']);
+}
 
 for (const f of ['a.pdf','a.docx', 'a.xlsx', 'a.pptx', 'a.csv', 'a.zip', 'a.mov']) assert.ok(isMediaFile(f), f);
 assert.ok(!isMediaFile('a.exe'));

@@ -15,15 +15,25 @@ en el panel **Control de código fuente** y súbelo con una contraseña de aplic
 
 ## Reglas
 
-- Archivo nuevo dentro de `pages/`, `posts/`, `blocks/` → al subirlo se crea como **borrador**
+- Archivo nuevo dentro de `pages/`, `posts/`, `blocks/` → al subirlo se crea
   (título = el primer `<h1>` o el nombre del archivo). Subcarpeta = página hija del `.html` con ese nombre.
-- Borrar un archivo local **no** borra nada en el sitio.
+- Al subir algo nuevo o algo que está como borrador, pregunta: **Borrador** o **Publicado**.
+- Posts: una carpeta por post, `posts/<slug>/index.html` + `post.json` (título, fecha, extracto, categorías,
+  imagen destacada) + `assets/` con sus imágenes. Un post nuevo pregunta la categoría y sube sus imágenes antes.
+  Categorías por slug o nombre; las que no existen se crean al subir (pide el nombre); lista vacía = la por defecto.
+  Traer baja así todos los posts y liga cada carpeta al id del post (subir cambios nunca lo duplica).
+- Clic derecho en una carpeta → **Subir carpeta al sitio** (todo lo que cambió dentro).
+- Borrar un archivo (o la carpeta de un post) → al subir va a la **papelera de WordPress**, con confirmación aparte.
+  No borra la página de inicio, la del blog ni páginas con hijas. **Descartar** lo recupera.
+- Renombrar un archivo (o la carpeta de un post) → al subir **cambia el slug** de esa página; las hijas se mueven
+  con ella y ofrece actualizar los links locales a la URL vieja.
 - Si una página cambió en el sitio y también aquí, Traer conserva tu versión y Subir pregunta:
   ver diferencias o sobrescribir.
 - Avisa si un `<script>` en línea contiene `&` (WordPress lo convierte en `&#038;`).
 - La contraseña se guarda en el almacén seguro de VS Code, nunca en la carpeta.
   `.wpsync/` guarda la configuración, el estado y la copia base de cada archivo.
 - **Medios**: pon tus archivos en `<sitio>/<env>/media/` y usa **Subir medios** (clic derecho en el archivo o carpeta).
+  Solo sube lo que está dentro de `media/` (lo de afuera se ignora; las imágenes de un post van con Subir).
   PNG/JPG/BMP se convierten a **WebP** (máx. 1920px de ancho; el original va a la Papelera); WebP más anchos se reducen
   (el original también va a la Papelera). Si ya existe `foto.webp`, el nuevo se llama `foto-1.webp`; nunca se sobrescribe nada.
   GIF, SVG, PDF, Word, Excel, PowerPoint, CSV, ZIP y videos se suben tal cual. Videos de más de **10 MB** no se suben.
@@ -50,7 +60,7 @@ la búsqueda de `workspaceContains` respeta el `.gitignore`, y el de la carpeta 
 de los sitios, así que sin él la extensión no arranca (no hay panel ni clic derecho hasta correr un comando).
 Ya activa, `discoverSites()` usa `findFiles`, que no mira el `.gitignore`.
 
-- `src/core.js` — motor: API de WordPress, traer/subir, conflictos, menús, widgets, CF7.
+- `src/core.js` — motor: API de WordPress, traer/subir, conflictos, posts (`post.json`), renombres, papelera, menús, widgets, CF7.
 - `src/extension.js` — interfaz de VS Code: panel, comandos, avisos, credenciales.
 - `src/optimize.js` — reglas de medios: conversión a WebP, límite de videos, limpieza de `media/`.
 - `src/preview.js` — vista previa local con el tema real.

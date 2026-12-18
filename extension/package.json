@@ -2,7 +2,7 @@
     "name": "wp-sync",
     "displayName": "WP Sync",
     "description": "Trae páginas, entradas, bloques y plantillas de WordPress a una carpeta, muestra los cambios como control de versiones y súbelos con una contraseña de aplicación.",
-    "version": "0.10.6",
+    "version": "0.11.2",
     "publisher": "local",
     "license": "UNLICENSED",
     "engines": {
@@ -119,6 +119,12 @@
                 "title": "Traer cambios del sitio",
                 "category": "WP Sync",
                 "icon": "$(cloud-download)"
+            },
+            {
+                "command": "wpsync.pushFolder",
+                "title": "Subir carpeta al sitio",
+                "category": "WP Sync",
+                "icon": "$(cloud-upload)"
             }
         ],
         "menus": {
@@ -189,12 +195,12 @@
                 },
                 {
                     "command": "wpsync.pushFile",
-                    "when": "scmProvider == wpsync && scmResourceState != deleted",
+                    "when": "scmProvider == wpsync",
                     "group": "inline@2"
                 },
                 {
                     "command": "wpsync.pushFile",
-                    "when": "scmProvider == wpsync && scmResourceState != deleted",
+                    "when": "scmProvider == wpsync",
                     "group": "1_sync@1"
                 },
                 {
@@ -225,6 +231,11 @@
                     "group": "7_wpsync@0"
                 },
                 {
+                    "command": "wpsync.pushFolder",
+                    "when": "wpsync.hasSite && explorerResourceIsFolder",
+                    "group": "7_wpsync@0"
+                },
+                {
                     "command": "wpsync.pushFile",
                     "when": "wpsync.hasSite && resourceExtname =~ /^.(html|json)$/",
                     "group": "7_wpsync@1"
@@ -241,7 +252,7 @@
                 },
                 {
                     "command": "wpsync.uploadMedia",
-                    "when": "wpsync.hasSite && (explorerResourceIsFolder || resourceExtname =~ /^\\.(webp|png|jpe?g|gif|avif|svg|ico|mp4|webm|mp3|pdf)$/i)",
+                    "when": "wpsync.hasSite && resourcePath =~ /[\\\\/]media([\\\\/]|$)/i && (explorerResourceIsFolder || resourceExtname =~ /^\\.(webp|png|jpe?g|gif|avif|svg|ico|mp4|webm|mp3|pdf)$/i)",
                     "group": "7_wpsync@4"
                 },
                 {
@@ -277,6 +288,10 @@
             "commandPalette": [
                 {
                     "command": "wpsync.pullFolder",
+                    "when": "false"
+                },
+                {
+                    "command": "wpsync.pushFolder",
                     "when": "false"
                 }
             ]

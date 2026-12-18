@@ -1,5 +1,7 @@
 #!/usr/bin/env node
 // Site-specific discovery and extraction belong in site/adapter.cjs.
+// Output: one folder per post (index.html + post.json + assets/), the layout WP Sync uploads.
+// With "contentDir" pointing at the posts/ folder of a WP Sync site, posts land right there.
 const fs = require('node:fs');
 const path = require('node:path');
 const cheerio = require('cheerio');
@@ -12,6 +14,14 @@ const config = JSON.parse(fs.readFileSync(configPath, 'utf8'));
 const adapter = require(path.resolve(siteDir, config.adapter || 'adapter.cjs'));
 const postsDir = path.resolve(siteDir, config.contentDir || 'posts');
 const manifestPath = path.resolve(siteDir, config.manifest || 'manifest.json');
+// Posts already linked to the site (WP Sync state next to contentDir) are never overwritten.
+const linked = (() => {
+  try {
+    const state = JSON.parse(fs.readFileSync(path.join(path.dirname(postsDir), '.wpsync', 'state.json'), 'utf8'));
+    const folder = path.basename(postsDir);
+    return new Set(Object.keys(state.items || {}).filter(rel => rel.startsWith(folder + '/')).map(rel => rel.split('/')[1].replace(/\.html$/, '')));
+  } catch { return new Set(); }
+})();
 const escapeHtml = value => String(value ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 const cleanText = value => String(value ?? '').replace(/\s+/g, ' ').trim();
 
@@ -41,6 +51,7 @@ async function prepareOne(articleUrl) {
   if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug)) throw new Error(`Invalid slug: ${slug}`);
   const title = cleanText(article.title);
   if (!title) throw new Error(`${slug}: missing title`);
+  if (linked.has(slug)) return { slug, title, sourceUrl: articleUrl, skipped: 'already linked to the site (WP Sync); not overwritten' };
   const articleDir = path.join(postsDir, slug);
   const assetsDir = path.join(articleDir, 'assets');
   fs.mkdirSync(assetsDir, { recursive: true });
@@ -209,9 +220,21 @@ async function prepareOne(articleUrl) {
 
   if (!blocks.length) throw new Error(`${slug}: no content blocks produced`);
   fs.writeFileSync(path.join(articleDir, 'index.html'), blocks.join('\n\n') + '\n');
+  const excerpt = cleanText(article.excerpt || firstParagraph).slice(0, 300);
+  // post.json: what WP Sync sends with the post (the status, draft or published, is chosen when uploading).
+  const meta = {
+    title,
+    ...(article.date ? { date: article.date } : {}),
+    excerpt,
+    categories: article.categories || config.categorySlugs || [],
+    featured: featured?.file || '',
+    ...(featured?.alt ? { featuredAlt: featured.alt } : {})
+  };
+  fs.writeFileSync(path.join(articleDir, 'post.json'), JSON.stringify(meta, null, 2) + '\n');
+  if (!fs.readdirSync(assetsDir).length) fs.rmdirSync(assetsDir);
   return {
     slug, title, sourceUrl: articleUrl,
-    excerpt: cleanText(article.excerpt || firstParagraph).slice(0, 300),
+    excerpt,
     ...(article.date ? { date: article.date } : {}),
     ...(article.categories ? { categories: article.categories } : {}),
     htmlFile: 'index.html', featuredImage: featured?.file || null,
@@ -227,7 +250,8 @@ async function prepareOne(articleUrl) {
   for (let i = 0; i < urls.length; i++) {
     const item = await prepareOne(urls[i]);
     manifest.push(item);
-    console.log(`${i + 1}/${urls.length} ${item.slug}: ${item.blockCount} blocks, ${item.images.length} WebP images`);
+    if (item.skipped) console.log(`${i + 1}/${urls.length} ${item.slug}: ${item.skipped}`);
+    else console.log(`${i + 1}/${urls.length} ${item.slug}: ${item.blockCount} blocks, ${item.images.length} WebP images`);
   }
   fs.writeFileSync(manifestPath, JSON.stringify(manifest, null, 2) + '\n');
   console.log(`Prepared ${manifest.length} posts in ${postsDir}`);

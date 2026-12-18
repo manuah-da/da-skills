@@ -1,26 +1,39 @@
-# Migrar blog en lote (wp-post-bulk)
+# Migrar blog en lote (wp-post-bulk + WP Sync)
 
-Herramienta para migrar **todos los artículos de un blog** de otro sitio a WordPress como **Posts (entradas)**. Para páginas y formularios sueltos usa [[paginas]] / la skill `wp-sync-pages`.
+Para migrar **todos los artículos de un blog** de otro sitio a WordPress como **Posts (entradas)**. Para páginas y formularios sueltos usa [[paginas]] / la skill `wp-sync-pages`.
 
-- Ubicación: `tools/wp-post-bulk/` de este repo.
-- Docs propias: `README.md` y `PARA-CLAUDE.md` de esa carpeta. Léelas antes de tocarla.
+Son 3 pasos:
+1. **La herramienta descarga** (`tools/wp-post-bulk/prepare.cjs`): recorre el blog y deja **una carpeta por post** en `posts/` del sitio de WP Sync.
+2. **La IA estructura** cada post: escribe el adapter del sitio y revisa el resultado (bloques, links, imágenes, `post.json`).
+3. **El usuario sube con WP Sync** (clic derecho en `posts/` → Subir carpeta al sitio). Ver [[wp-sync]] → Posts.
+
+- Docs propias de la herramienta: `README.md` y `PARA-CLAUDE.md` de esa carpeta. Léelas antes de tocarla.
 - Requiere Node 20+. Dependencias: `cheerio` (leer HTML) y `sharp` (WebP). `npm ci` la primera vez.
 
-## Qué cambia por sitio (lo único que escribe la IA)
-`prepare.cjs` y `upload.cjs` son generales: **no se modifican**. Por cada sitio:
+## Resultado: una carpeta por post
+```
+<Sitio>/stg/posts/<slug>/
+  index.html     contenido en bloques de Gutenberg (imágenes como src="assets/image-01.webp")
+  post.json      { "title", "date", "excerpt", "categories": ["blog"], "featured": "assets/featured.webp", "featuredAlt" }
+  assets/        featured.webp, image-01.webp…
+```
+- El nombre de la carpeta es el slug.
+- `status` no va: borrador o publicado se elige al subir.
+- `categories`: slugs (o nombres) de categorías. Si no existen en el sitio destino, al subir la extensión pide su nombre y las crea; también deja elegir otra categoría para todo el lote.
+- `date` en formato local de WordPress: `2026-01-02T10:00:00`.
 
-1. Copia `site.example/` → `site/`.
-2. `site/config.json`:
+## Qué cambia por sitio (lo único que escribe la IA)
+`prepare.cjs` es general: **no se modifica**. Por cada sitio:
+
+1. Copia `site.example/` → `site-<cliente>/`.
+2. `site-<cliente>/config.json`:
    | Clave | Qué es |
    |---|---|
    | `source.listingUrl` | listado del blog origen |
    | `sourceUrls` | (opcional) lista fija de URLs si el listado no se puede leer |
-   | `siteUrl` | WordPress destino (https; normalmente el de stg) |
-   | `categorySlugs` | categoría por defecto; **debe existir** en el destino |
-   | `newStatus` | `draft` (por defecto) o `publish` solo si el usuario lo pide |
-   | `existingMode` | `skip` (no duplica) o `update` (reemplaza mismo slug) |
-   | `mediaPrefix` | prefijo para los nombres de imágenes |
-3. `site/adapter.cjs`:
+   | `contentDir` | dónde quedan las carpetas: la `posts/` del sitio de WP Sync, relativa a `config.json` (p. ej. `../../../<Sitio>/stg/posts`) |
+   | `categorySlugs` | categoría por defecto que se escribe en cada `post.json` |
+3. `site-<cliente>/adapter.cjs`:
    - `discover()` → **todas** las URLs de artículos, recorriendo la paginación, sin duplicados. Comprueba el total contra lo que muestra el sitio.
    - `extract()` → `title` + `bodyHtml` (o `blocksHtml` hecho a mano para layouts especiales); además `slug`, `date` (`2026-01-02T10:00:00`), `excerpt`, `categories`, `featuredImageUrl`, `featuredAlt` cuando existan.
    - `mapLink()` → link interno del origen a la ruta real del destino, o `null` para dejar solo el texto.
@@ -31,29 +44,21 @@ Herramienta para migrar **todos los artículos de un blog** de otro sitio a Word
 ```powershell
 cd tools\wp-post-bulk
 npm ci
-node prepare.cjs          # genera site/posts/<slug>/index.html + assets/*.webp + manifest.json
-node upload.cjs           # SOLO revisa local (rutas, bloques, WebP, slugs duplicados). No escribe.
+node prepare.cjs --config=site-<cliente>/config.json
 ```
-1. Primero prepara **un artículo de muestra** y revisa su HTML e imágenes con el usuario.
-2. Luego el lote completo + `node upload.cjs` (revisión local).
-3. **Hasta aquí llega la IA.** Reporta: total de artículos, categorías usadas, links que quedaron como texto, imágenes faltantes.
+1. Primero **un artículo de muestra** (`sourceUrls` con una URL) y revisa con el usuario su `index.html`, `post.json` e imágenes.
+2. Luego el lote completo.
+3. **Hasta aquí llega la IA.** Reporta: total de artículos, categorías usadas (¿existen en el sitio?), links que quedaron como texto, imágenes faltantes.
+- Los posts **ya ligados** al sitio (están en `.wpsync/state.json`) no se tocan aunque se vuelva a correr `prepare.cjs`.
+- Correrlo otra vez sobre un post no subido rehace su `index.html`/`post.json`. Las imágenes ya descargadas no se vuelven a bajar.
 
-## Subir (lo hace el usuario, no la IA)
-`--execute` escribe en WordPress, así que lo corre el usuario (regla de [[AGENTS]]: la IA no escribe en sitios):
-```powershell
-$env:WP_USER = 'usuario'
-$env:WP_APP_PASSWORD = 'xxxx xxxx xxxx xxxx'
-node upload.cjs --execute --only=slug-de-prueba   # uno primero
-node upload.cjs --execute                         # el lote
-```
-- Credenciales **solo** en variables de entorno, nunca en archivos.
-- Si se corta, se vuelve a correr: el checkpoint (`site/.upload-state.json`) retoma donde iba.
-- Un `site/` y un checkpoint distintos por cada WordPress (stg y producción no comparten).
-- Después, en la carpeta WP Sync del sitio, **Traer** para tener los posts en `posts/`.
-
-## Errores comunes
-- `The operation was aborted due to timeout` (WP Engine tarda en responder subidas): volver a correr el mismo comando. Desde 2026-12-02 `upload.cjs` espera 5 min por subida (`uploadTimeoutMs`) y 2 min por petición (`requestTimeoutMs`), reintenta las lecturas, y si una subida o un post no responde busca si WordPress ya lo guardó (no duplica). El alt text pendiente se reenvía en la siguiente corrida.
-- `Category does not exist on destination: <slug>` → la categoría no existe en el WordPress destino. O el usuario la crea, o se usa una que exista (`categorySlugs` y quitar `categories` del `extract()`; luego `node prepare.cjs` otra vez, las imágenes ya descargadas no se vuelven a bajar).
+## Subir (lo hace el usuario, con WP Sync)
+- Clic derecho en `posts/` → **Subir carpeta al sitio**. También puedes hacerlo sobre la carpeta de un solo post para probar uno primero.
+- La extensión pregunta borrador o publicado y la categoría, sube las imágenes de `assets/` y crea cada post con fecha, extracto, categorías e imagen destacada.
+- Si se corta, se vuelve a subir: lo ya creado quedó ligado y no se duplica.
+- Un post que ya está en el sitio con el mismo slug y título no se crea otra vez. Otro post distinto con ese slug se sube como `<slug>-2`.
+- Credenciales: las de WP Sync (almacén de VS Code). Nada en archivos.
+- `La categoría no existe en el sitio`: pasa al guardar-y-subir; con **Subir** la extensión ofrece crearla (o se elige una que exista).
 
 ## Caso Shopify + Bloggle (ej. Anchor Marine)
 - El sitio bloquea scripts → `site/export-from-browser.js`: se corre una vez en la consola del navegador sobre `/blogs/<blog>`, recorre listado + paginación + feed Atom (`/blogs/<blog>.atom`, trae la fecha original) y cada artículo, y descarga un JSON. El adapter lee ese JSON en `fetchHtml()` y `discover()`.

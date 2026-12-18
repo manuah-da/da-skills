@@ -21,6 +21,14 @@ function inMediaFolder(file, siteRoot) {
     .some(dir => f.startsWith(path.resolve(dir).toLowerCase() + path.sep));
 }
 
+// Subir medios only takes what sits in the site's media/ folder (or the one shared by stg and prd);
+// anything else (Downloads, a post's assets/, pages…) is left out. files: [{ file, size }].
+function splitMediaFolder(files, siteRoot) {
+  const inside = [], outside = [];
+  for (const f of files) (inMediaFolder(f.file, siteRoot) ? inside : outside).push(f);
+  return { inside, outside };
+}
+
 // files: [{ file, size }] -> { convert: [file], upload: [file], blocked: [{ file, reason }] }
 function planMedia(files) {
   const convert = [], upload = [], blocked = [];
@@ -96,4 +104,4 @@ vscode.postMessage({ ready: true });
 </script></body></html>`;
 }
 
-module.exports = { planMedia, webpName, webpTargets, inMediaFolder, MEDIA_DIR, converterHtml, MAX_WIDTH, WEBP_QUALITY, MAX_VIDEO_BYTES, CONVERTIBLE, mb };
+module.exports = { planMedia, webpName, webpTargets, inMediaFolder, splitMediaFolder, MEDIA_DIR, converterHtml, MAX_WIDTH, WEBP_QUALITY, MAX_VIDEO_BYTES, CONVERTIBLE, mb };

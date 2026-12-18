@@ -2,14 +2,12 @@
   "name": "wp-post-bulk",
   "version": "1.0.0",
   "private": true,
-  "description": "Portable source-site adapter and WordPress Posts bulk importer",
+  "description": "Downloads a blog into one folder per post (index.html + post.json + assets/) for WP Sync to upload",
   "engines": {
     "node": ">=20"
   },
   "scripts": {
-    "posts:prepare": "node prepare.cjs",
-    "posts:check": "node upload.cjs",
-    "posts:upload": "node upload.cjs --execute"
+    "posts:prepare": "node prepare.cjs"
   },
   "dependencies": {
     "cheerio": "1.0.0",

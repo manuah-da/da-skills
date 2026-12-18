@@ -3,8 +3,8 @@ const vscode = require('vscode');
 const fs = require('node:fs');
 const path = require('node:path');
 const { createPreviewServer } = require('./preview');
-const { planMedia, webpTargets, inMediaFolder, MEDIA_DIR, converterHtml, MAX_WIDTH, WEBP_QUALITY, mb } = require('./optimize');
-const { folderKey, hostBase, MIME, LOCAL_ONLY_MSG, planLatest, siteFolder, decodeEntities, siteLabel, isMediaFile, mediaSlug, altFromName, WpClient, SiteRepo, normalizeSite, folderNameForSite, checkInlineScripts, norm, DEFAULT_TYPES, TEMPLATE_TYPES } = require('./core');
+const { planMedia, webpTargets, inMediaFolder, splitMediaFolder, MEDIA_DIR, converterHtml, MAX_WIDTH, WEBP_QUALITY, mb } = require('./optimize');
+const { isPostType, findCategory, slugify, postAssetRefs, replaceAssetRefs, folderKey, hostBase, MIME, LOCAL_ONLY_MSG, planLatest, siteFolder, decodeEntities, siteLabel, isMediaFile, mediaSlug, altFromName, WpClient, SiteRepo, normalizeSite, folderNameForSite, checkInlineScripts, norm, DEFAULT_TYPES, TEMPLATE_TYPES } = require('./core');
 
 const sites = new Map(); // root folder -> SiteView
 const remoteDocs = new Map(); // wpsync-remote uri -> content
@@ -66,8 +66,12 @@ async function updateCredentials(view) {
 
 // ---------- source control view per site ----------
 
-const ICONS = { modified: 'diff-modified', added: 'diff-added', deleted: 'diff-removed' };
-const LABELS = { modified: 'Modificado', added: 'Nuevo (se crea como borrador)', deleted: 'Borrado localmente (no se borra en el sitio)' };
+const ICONS = { modified: 'diff-modified', added: 'diff-added', deleted: 'diff-removed', renamed: 'diff-renamed' };
+const labelOf = c => (c.movedTo ? `Movido a ${c.movedTo}: cambiar de carpeta no se sube (regrésalo o hazlo en el admin)`
+  : c.movedFrom ? `Movido desde ${c.movedFrom}: cambiar de carpeta no se sube (regrésalo o hazlo en el admin)`
+  : c.kind === 'deleted' ? (c.trashable ? 'Borrado: al subir va a la papelera del sitio' : 'Borrado localmente (esto no se borra en el sitio; Descartar lo recupera)')
+  : c.kind === 'renamed' ? `Renombrado: al subir cambia el slug (antes ${c.from})`
+    : c.kind === 'added' ? 'Nuevo (al subir eliges borrador o publicado)' : 'Modificado');
 
 class SiteView {
   constructor(root) {
@@ -87,7 +91,7 @@ class SiteView {
       { command: 'wpsync.pull', title: '$(cloud-download) Traer', tooltip: `Traer cambios de ${host(cfg.site)}`, arguments: [root] },
       { command: 'wpsync.push', title: '$(cloud-upload) Subir', tooltip: `Subir cambios a ${host(cfg.site)}`, arguments: [root] },
     ];
-    this.watcher = vscode.workspace.createFileSystemWatcher(new vscode.RelativePattern(root, '**/*.{html,json,css}'));
+    this.watcher = vscode.workspace.createFileSystemWatcher(new vscode.RelativePattern(root, '**/*')); // also folders (a deleted post folder)
     const later = () => this.scheduleRefresh();
     this.watcher.onDidChange(later); this.watcher.onDidCreate(later); this.watcher.onDidDelete(later);
     this.refresh();
@@ -105,11 +109,11 @@ class SiteView {
     try { list = this.repo.status(); } catch (e) { log(`No se pudo leer el estado de ${this.root}: ${e.message}`); }
     const toState = c => {
       const uri = vscode.Uri.file(this.repo.abs(c.rel));
-      const base = uri.with({ scheme: 'wpsync-base' });
-      const command = c.kind === 'modified'
+      const base = vscode.Uri.file(this.repo.abs(c.from || c.rel)).with({ scheme: 'wpsync-base' });
+      const command = c.kind === 'modified' || c.kind === 'renamed'
         ? { command: 'vscode.diff', title: 'Ver cambios', arguments: [base, uri, `${path.basename(c.rel)} (sitio ↔ local)`] }
         : { command: 'vscode.open', title: 'Abrir', arguments: [c.kind === 'deleted' ? base : uri] };
-      return { resourceUri: uri, contextValue: c.kind, command, decorations: { iconPath: new vscode.ThemeIcon(ICONS[c.kind]), tooltip: `${LABELS[c.kind]} · ${c.rel}`, strikeThrough: c.kind === 'deleted', faded: c.kind === 'deleted' } };
+      return { resourceUri: uri, contextValue: c.kind, command, decorations: { iconPath: new vscode.ThemeIcon(ICONS[c.kind]), tooltip: `${labelOf(c)} · ${c.rel}`, strikeThrough: c.kind === 'deleted', faded: c.kind === 'deleted' } };
     };
     this.changes.resourceStates = list.filter(c => c.kind !== 'added').map(toState);
     this.added.resourceStates = list.filter(c => c.kind === 'added').map(toState);
@@ -296,7 +300,8 @@ async function pull(view, client) {
   const lines = [];
   if (report.added.length) lines.push(`${report.added.length} nuevos`);
   if (report.updated.length) lines.push(`${report.updated.length} actualizados`);
-  if (report.moved.length) lines.push(`${report.moved.length} movidos (cambió el slug)`);
+  if (report.moved.length) lines.push(`${report.moved.length} movidos (cambió el slug o la carpeta)`);
+  if (report.linked.length) lines.push(`${report.linked.length} posts locales ligados al post del sitio con ese slug (tu versión quedó en Cambios)`);
   if (report.removed.length) lines.push(`${report.removed.length} quitados (ya no están en el sitio)`);
   if (report.keptLocal.length) lines.push(`${report.keptLocal.length} con cambios locales conservados`);
   log(`Traer ${view.site}: ${JSON.stringify(report, null, 1)}`);
@@ -345,34 +350,137 @@ async function push(view, rels, { confirm = true } = {}) {
   for (const d of vscode.workspace.textDocuments) if (d.isDirty && viewForFile(d.uri.fsPath) === view) await d.save();
   const status = new Map(view.refresh().map(c => [c.rel, c]));
   const localOnly = r => !!(status.get(r) && status.get(r).entry && status.get(r).entry.readOnly);
+  // post.json of a new or renamed post goes up with its index.html
+  const owner = r => (status.has(r) || !/\/post\.json$/.test(r) ? r : r.replace(/post\.json$/, 'index.html'));
   const asked = rels;
-  rels = (rels || [...status.keys()]).filter(r => status.has(r) && status.get(r).kind !== 'deleted');
+  rels = [...new Set((rels || [...status.keys()]).map(owner))].filter(r => status.has(r));
+  if (!confirm) rels = rels.filter(r => status.get(r).kind !== 'deleted'); // saving never sends anything to the trash
   if (rels.some(localOnly)) {
     if (asked && rels.every(localOnly)) return showLocalOnlyNotice(view);
     rels = rels.filter(r => !localOnly(r)); // "Subir todo" skips the local-only Additional CSS
   }
-  if (!rels.length) return vscode.window.showInformationMessage('WP Sync: no hay cambios para subir.');
-
-  const created = rels.filter(r => status.get(r).kind === 'added' && !r.startsWith('forms/'));
-  const ampFiles = rels.filter(r => checkInlineScripts(view.repo.readLocal(r) || '').length);
-  if (confirm) {
-    let msg = `¿Subir ${rels.length} archivo(s) a ${host(view.site)}?`;
-    if (created.length) msg += ` ${created.length} se crearán como borrador.`;
-    if (ampFiles.length) msg += `\n\nAviso: ${ampFiles.join(', ')} tiene(n) "&" dentro de un <script>; WordPress lo convierte en &#038; y el script puede fallar.`;
-    if (!await vscode.window.showWarningMessage(msg, { modal: true, detail: rels.join('\n') }, 'Subir')) return;
+  const kind = r => status.get(r).kind;
+  const keep = rels.filter(r => kind(r) === 'deleted' && !status.get(r).trashable); // forms, menus… are not deleted from here
+  rels = rels.filter(r => !keep.includes(r));
+  if (!rels.length) {
+    if (keep.length) return vscode.window.showInformationMessage(`WP Sync: ${keep.join(', ')} no se borra desde aquí (se borra en el admin). Usa Descartar para recuperar el archivo.`);
+    return vscode.window.showInformationMessage('WP Sync: no hay cambios para subir.');
   }
 
-  const client = await getClient(view.site);
+  const cfg = view.repo.loadConfig();
+  const typeOf = slug => cfg.types.find(t => t.slug === slug);
+  const postType = cfg.types.find(isPostType);
+  const postsDir = postType ? view.repo.folderOf(postType) : null;
+  const isPost = r => !!postsDir && r.startsWith(postsDir + '/');
+  let toTrash = rels.filter(r => kind(r) === 'deleted').sort((a, b) => b.split('/').length - a.split('/').length); // children first
+  const renamed = rels.filter(r => kind(r) === 'renamed');
+  const modified = rels.filter(r => kind(r) === 'modified');
+  const moved = rels.filter(r => status.get(r).movedFrom); // another parent folder: not supported
+  rels = rels.filter(r => !moved.includes(r));
+  if (!rels.length) return vscode.window.showWarningMessage(`WP Sync: ${moved.map(r => `${r} (movido desde ${status.get(r).movedFrom})`).join(', ')}: cambiar de carpeta (de página padre) no se sube. Regrésalo a su carpeta y hazlo en el admin.`);
+  const created = rels.filter(r => kind(r) === 'added');
+  const newItems = created.filter(r => !r.startsWith('forms/') && status.get(r).type.slug !== 'wp_block');
+  const newPosts = newItems.filter(isPost);
+  const drafts = [...modified, ...renamed].filter(r => view.repo.canPublish(status.get(r).entry, typeOf(status.get(r).entry.type)));
+  const ampFiles = rels.filter(r => kind(r) !== 'deleted' && checkInlineScripts(view.repo.readLocal(r) || '').length);
+  // Post folders with images still in assets/: they go to the media library first.
+  const postDirs = [...new Set(rels.filter(r => isPost(r) && kind(r) !== 'deleted' && r.split('/').length === 3).map(r => path.posix.dirname(r)))];
+  const withAssets = postDirs.map(dir => ({ dir, refs: postAssetRefs(view.repo.readLocal(`${dir}/index.html`), view.repo.readLocal(`${dir}/post.json`)).refs })).filter(a => a.refs.size);
+  // post.json of live posts that go up with this upload (edited, or moved along with a renamed folder)
+  const metaRels = [
+    ...modified.filter(r => isPost(r) && /\/post\.json$/.test(r)),
+    ...renamed.filter(r => isPost(r) && r.split('/').length === 3).map(postJsonOf).filter(r => view.repo.readLocal(r) !== null),
+  ];
+
+  const opts = { status: null, categories: null, publish: false };
+  let client = null;
+  let newCats = [];
+  const catChanges = [];
+  if (confirm) {
+    // Borrador o publicado: for new pages/posts and for drafts being uploaded.
+    if (newItems.length || drafts.length) {
+      const what = [newItems.length ? `${newItems.length} nuevo(s)` : '', drafts.length ? `${drafts.length} en borrador` : ''].filter(Boolean).join(', ');
+      const pick = await vscode.window.showQuickPick([
+        { label: '$(edit) Borrador', value: 'draft', detail: 'Los nuevos se crean como borrador; los borradores siguen así.' },
+        { label: '$(globe) Publicado', value: 'publish', detail: 'Se publican los nuevos y los que estaban en borrador.' },
+      ], { title: `WP Sync · ¿Borrador o publicado? (${what})`, placeHolder: [...newItems, ...drafts].join(', '), ignoreFocusOut: true });
+      if (!pick) return;
+      opts.status = pick.value;
+      opts.publish = pick.value === 'publish';
+    }
+    if (newPosts.length || metaRels.length) {
+      client = await getClient(view.site);
+      if (!client) return;
+      let cats;
+      try { cats = await client.categories(); } catch (e) { return showError(e, view); }
+      const names = new Map();
+      if (newPosts.length) {
+        const picked = await askPostCategories(view, cats, newPosts, names);
+        if (picked === undefined) return;
+        opts.categories = picked;
+      }
+      const label = list => list.map(s => catLabel(cats, s)).join(', ') || 'la del sitio por defecto';
+      for (const r of metaRels.filter(x => modified.includes(x))) {
+        const was = postJsonCats(view.repo.readBase(r)), now = postJsonCats(view.repo.readLocal(r));
+        if (label(was) !== label(now)) catChanges.push(`${path.posix.dirname(r)}: ${label(was)} → ${label(now)}`);
+      }
+      const refs = [
+        ...(opts.categories || newPosts.filter(r => r.split('/').length === 3).flatMap(r => postJsonCats(view.repo.readLocal(postJsonOf(r))))),
+        ...metaRels.flatMap(r => postJsonCats(view.repo.readLocal(r))),
+      ];
+      newCats = await newCategories(cats, refs, names);
+      if (newCats === undefined) return;
+    }
+    const sec = (title, list) => (list.length ? `${title}\n${list.map(x => '  ' + x).join('\n')}\n\n` : '');
+    const stateWord = opts.status === 'publish' ? 'publicados' : 'como borrador';
+    let detail = sec('Cambios:', modified)
+      + sec('Renombrados (cambia el slug y la URL):', renamed.map(r => `${status.get(r).from} → ${r}`))
+      + sec(opts.status ? `Nuevos (${stateWord}):` : 'Nuevos:', created)
+      + (newPosts.length ? `Categoría de los posts nuevos: ${opts.categories === null ? 'la de cada post.json' : opts.categories.join(', ') || 'la del sitio por defecto'}\n\n` : '')
+      + sec('Categorías nuevas (se crean en el sitio antes de subir):', newCats.map(c => `${c.name} (${c.slug})`))
+      + sec('Cambian de categoría:', catChanges)
+      + sec('Se publican (estaban en borrador):', opts.publish ? drafts : [])
+      + sec('Imágenes de assets/ que se suben a la biblioteca (WebP; luego van a la Papelera de Windows):', withAssets.map(a => `${a.dir}: ${a.refs.size}`))
+      + sec('A la PAPELERA del sitio (se restauran en WordPress → Papelera):', toTrash)
+      + sec('No se borran desde aquí (se borran en el admin):', keep.filter(r => !status.get(r).movedTo))
+      + sec('No se suben (movidos a otra carpeta; cambiar de página padre se hace en el admin):', moved.map(r => `${status.get(r).movedFrom} → ${r}`));
+    if (ampFiles.length) detail += `Aviso: ${ampFiles.join(', ')} tiene(n) "&" dentro de un <script>; WordPress lo convierte en &#038; y el script puede fallar.`;
+    const others = rels.length - toTrash.length;
+    const buttons = !toTrash.length ? ['Subir'] : others ? ['Subir y mandar a la papelera', 'Subir sin borrar'] : ['Mandar a la papelera'];
+    const msg = !toTrash.length ? `¿Subir ${rels.length} cambio(s) a ${host(view.site)}?`
+      : others ? `¿Subir ${others} cambio(s) y mandar ${toTrash.length} a la papelera de ${host(view.site)}?`
+        : `¿Mandar ${toTrash.length} a la papelera de ${host(view.site)}?`;
+    const pick = await vscode.window.showWarningMessage(msg, { modal: true, detail: detail.trim() }, ...buttons);
+    if (!pick) return;
+    if (pick === 'Subir sin borrar') { rels = rels.filter(r => !toTrash.includes(r)); toTrash = []; }
+  }
+
+  client = client || await getClient(view.site);
   if (!client) return;
-  const done = [], skipped = [], normalized = [], warnings = [];
+  const done = [], normalized = [], warnings = [], relinks = [], trashed = [];
+  const skipped = [...keep.map(r => (status.get(r).movedTo ? `${r}: movido a ${status.get(r).movedTo}; cambiar de carpeta no se sube` : `${r}: no se borra desde aquí`)), ...moved.map(r => `${r}: movido desde ${status.get(r).movedFrom}; cambiar de carpeta no se sube`)];
+  const failedDirs = new Set();
+  const madeCats = [];
   await vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title: `Subiendo a ${host(view.site)}` }, async p => {
-    for (const rel of rels) {
+    for (const c of newCats) {
+      p.report({ message: `categoría ${c.name}` });
+      try { const made = await client.createCategory(c.name, c.slug); madeCats.push(made.name || c.name); log(`categoría creada: ${made.name || c.name} (${made.slug}, id ${made.id})`); }
+      catch (e) { skipped.push(`categoría ${c.name}: ${e.message}`); log(`ERROR categoría ${c.name}: ${e.message}`); }
+    }
+    for (const a of withAssets) {
+      p.report({ message: `${a.dir}: imágenes` });
+      try { const n = await uploadPostAssets(view, client, a.dir); log(`${a.dir}: ${n} imagen(es) en la biblioteca`); }
+      catch (e) { failedDirs.add(a.dir); skipped.push(`${a.dir}: imágenes (${e.message})`); log(`ERROR ${a.dir}: ${e.message}`); }
+    }
+    const order = [...renamed, ...modified, ...created.sort(), ...toTrash].filter(r => !failedDirs.has(path.posix.dirname(r)));
+    for (const rel of order) {
       p.report({ message: rel });
+      const o = { status: opts.status, publish: opts.publish, categories: newPosts.includes(rel) ? opts.categories : null };
       try {
-        let res = await view.repo.pushOne(client, rel);
+        let res = await view.repo.pushOne(client, rel, o);
         if (res.result === 'conflict') {
           const pick = await vscode.window.showWarningMessage(`${rel} cambió en el sitio desde la última vez que lo trajiste.`, { modal: true, detail: 'Sobrescribir reemplaza la versión del sitio por la tuya. Ver diferencias abre el sitio contra tu archivo (luego puedes copiar lo que falte y volver a subir).' }, 'Ver diferencias', 'Sobrescribir el sitio');
-          if (pick === 'Sobrescribir el sitio') res = await view.repo.pushOne(client, rel, { force: true });
+          if (pick === 'Sobrescribir el sitio') res = await view.repo.pushOne(client, rel, { ...o, force: true });
           else {
             if (pick === 'Ver diferencias') await openRemoteDiff(view, rel, res.remote);
             skipped.push(`${rel} (conflicto)`);
@@ -380,11 +488,18 @@ async function push(view, rels, { confirm = true } = {}) {
           }
         }
         if (res.result === 'skipped') { skipped.push(`${rel}: ${res.message}`); continue; }
-        done.push(res.result !== 'created' ? rel
-          : res.entry.formId ? `${res.rel} (formulario nuevo, id ${res.entry.formId})` : `${rel} (borrador nuevo, id ${res.entry.id})`);
-        if (res.normalized) normalized.push(rel);
+        if (res.result === 'trashed') { trashed.push(rel); log(`papelera ${rel} (id ${res.entry.id})`); continue; }
+        if (res.result === 'renamed') {
+          done.push(`${res.from} → ${res.rel}`);
+          if (res.movedChildren) log(`Páginas hijas movidas: ${res.movedChildren}`);
+          if (res.oldLink && res.newLink && res.oldLink !== res.newLink) relinks.push({ oldLink: res.oldLink, newLink: res.newLink, children: !!(typeOf(res.entry.type) || {}).hierarchical });
+        } else if (res.result === 'created') {
+          const st = res.entry.status === 'publish' ? 'publicado' : res.entry.status === 'future' ? 'programado' : 'borrador';
+          done.push(res.entry.formId ? `${res.rel} (formulario nuevo, id ${res.entry.formId})` : `${res.rel || rel} (${st}, id ${res.entry.id}${res.slugChanged ? `, slug ${res.slugChanged}` : ''})`);
+        } else done.push(rel);
+        if (res.normalized && res.result !== 'created') normalized.push(res.rel || rel);
         for (const w of res.warnings || []) warnings.push(`${rel}: ${w}`);
-        log(`${res.result} ${rel} → ${res.entry.link || res.entry.id}`);
+        log(`${res.result} ${res.rel || rel} → ${res.entry.link || res.entry.id}`);
       } catch (e) {
         skipped.push(`${rel}: ${e.message}`);
         log(`ERROR ${rel}: ${e.message}`);
@@ -396,15 +511,136 @@ async function push(view, rels, { confirm = true } = {}) {
   view.fireBaseChanges();
   if (skipped.length) log(`No subidos:\n  ${skipped.join('\n  ')}`);
   if (warnings.length) {
-    log(`Contact Form 7 reporta problemas de configuración:\n  ${warnings.join('\n  ')}`);
-    vscode.window.showWarningMessage(`WP Sync: el formulario se guardó, pero Contact Form 7 reporta ${warnings.length} problema(s) de configuración: ${warnings.join('; ')}`, 'Ver registro')
+    log(`Avisos:\n  ${warnings.join('\n  ')}`);
+    vscode.window.showWarningMessage(`WP Sync: se subió, pero hay ${warnings.length} aviso(s): ${warnings.join('; ')}`, 'Ver registro')
       .then(pick => { if (pick) out.show(); });
   }
   let msg = `WP Sync: ${done.length} subido(s)`;
+  if (trashed.length) msg += `, ${trashed.length} a la papelera del sitio`;
+  if (madeCats.length) msg += `; categoría(s) nueva(s): ${madeCats.join(', ')}`;
   if (normalized.length) msg += `. WordPress ajustó el contenido de ${normalized.join(', ')} y se actualizó tu archivo`;
   if (skipped.length) {
     if (await vscode.window.showWarningMessage(`${msg}. ${skipped.length} sin subir: ${skipped.join('; ')}`, 'Ver registro')) out.show();
   } else vscode.window.showInformationMessage(`${msg}.`);
+  if (relinks.length) await offerRelink(view, relinks);
+}
+
+// After a slug change: local files that still link to the old URL can be updated (they stay in Cambios to upload).
+async function offerRelink(view, relinks) {
+  const hits = new Map();
+  for (const r of relinks) for (const h of view.repo.relink(r.oldLink, null, r)) hits.set(h.rel, (hits.get(h.rel) || 0) + h.count);
+  if (!hits.size) return;
+  const urls = relinks.map(r => `${new URL(r.oldLink).pathname} → ${new URL(r.newLink).pathname}`).join('\n');
+  const pick = await vscode.window.showWarningMessage(`${hits.size} archivo(s) tienen links a la URL vieja. ¿Actualizarlos?`, { modal: true, detail: `${urls}\n\n${[...hits].map(([rel, n]) => `  ${rel} (${n})`).join('\n')}\n\nSolo cambian tus archivos locales: quedan en Cambios para que los subas.` }, 'Actualizar links');
+  if (!pick) return;
+  for (const r of relinks) view.repo.relink(r.oldLink, r.newLink, r);
+  view.refresh();
+  log(`Links actualizados:\n  ${urls.split('\n').join('\n  ')}\n  en ${[...hits.keys()].join(', ')}`);
+  vscode.window.showInformationMessage(`WP Sync: links actualizados en ${hits.size} archivo(s). Revísalos en Cambios y súbelos.`);
+}
+
+const isSlug = s => /^[a-z0-9]+(?:[-_][a-z0-9]+)*$/.test(s);
+const titleFromSlug = s => s.split(/[-_]/).filter(Boolean).map(w => w[0].toUpperCase() + w.slice(1)).join(' ');
+const catLabel = (cats, ref) => { const c = findCategory(cats, ref); return c ? c.slug : ref; };
+// "categories" of a post.json (local or base copy), [] if it can't be read.
+function postJsonCats(text) {
+  try {
+    const c = JSON.parse(text || '{}').categories;
+    return Array.isArray(c) ? c.filter(x => typeof x === 'string' && x.trim()).map(x => x.trim()) : [];
+  } catch { return []; }
+}
+const postJsonOf = rel => `${path.posix.dirname(rel)}/post.json`;
+
+// Category for the new posts of one upload: the site's categories, with the ones in post.json checked;
+// the ones that don't exist yet are listed too (created when uploading), plus "Crear categoría nueva…".
+// Returns refs (slugs/names), null (= each post.json) or undefined (cancelled). `names`: slug → name typed here.
+async function askPostCategories(view, cats, rels, names) {
+  const wanted = rels.map(rel => (rel.split('/').length === 3 ? postJsonCats(view.repo.readLocal(postJsonOf(rel))) : []));
+  const all = [...new Set(wanted.flat())];
+  const missing = all.filter(s => !findCategory(cats, s));
+  const checked = new Set(all.map(s => findCategory(cats, s)).filter(Boolean).map(c => c.id));
+  if (new Set(wanted.map(w => w.map(s => catLabel(cats, s)).sort().join(','))).size > 1) {
+    const how = await vscode.window.showQuickPick([
+      { label: 'Usar la de cada post.json', value: 'each', detail: missing.length ? `No existen en el sitio: ${missing.join(', ')} (te pide su nombre y se crean al subir)` : '' },
+      { label: 'Elegir una para todos', value: 'pick' },
+    ], { title: `WP Sync · Los ${rels.length} posts nuevos traen categorías distintas`, ignoreFocusOut: true });
+    if (!how) return undefined;
+    if (how.value === 'each') return null;
+  }
+  const NEW = '\u0000new';
+  const picks = await vscode.window.showQuickPick([
+    ...cats.map(c => ({ label: decodeEntities(c.name || c.slug), description: c.slug, picked: checked.has(c.id), ref: c.slug })),
+    ...missing.map(s => ({ label: isSlug(s) ? titleFromSlug(s) : s, description: `${s} · no existe: se crea al subir`, picked: true, ref: s })),
+    { label: '$(add) Crear categoría nueva…', ref: NEW, alwaysShow: true },
+  ], { title: `WP Sync · Categoría de ${rels.length} post(s) nuevo(s)`, placeHolder: 'Marca una o varias (ninguna = la categoría por defecto del sitio)', canPickMany: true, ignoreFocusOut: true });
+  if (!picks) return undefined;
+  const out = picks.filter(p => p.ref !== NEW).map(p => p.ref);
+  if (picks.some(p => p.ref === NEW)) {
+    const name = await vscode.window.showInputBox({ title: 'WP Sync · Categoría nueva', prompt: 'Nombre como se verá en el sitio (se crea al subir)', ignoreFocusOut: true, validateInput: v => (slugify(v) ? null : 'Escribe un nombre') });
+    if (name === undefined) return undefined;
+    const slug = slugify(name);
+    if (!findCategory(cats, slug)) names.set(slug, name.trim());
+    out.push(slug);
+  }
+  return out;
+}
+
+// Categories used by this upload that don't exist on the site: asks the name of each one (Esc = cancel
+// the upload). Returns [{ name, slug }] to create before the posts go up, or undefined.
+async function newCategories(cats, refs, names) {
+  const out = [];
+  for (const ref of new Set(refs)) {
+    if (findCategory(cats, ref)) continue;
+    const slug = isSlug(ref) ? ref : slugify(ref);
+    if (!slug || out.some(c => c.slug === slug)) continue;
+    let name = names.get(slug);
+    if (!name) {
+      name = await vscode.window.showInputBox({
+        title: `WP Sync · La categoría "${ref}" no existe en el sitio`,
+        prompt: `Se crea al subir (slug ${slug}). Nombre como se verá en el sitio; Esc = cancelar la subida.`,
+        value: isSlug(ref) ? titleFromSlug(ref) : ref, ignoreFocusOut: true, validateInput: v => (v.trim() ? null : 'Escribe un nombre'),
+      });
+      if (name === undefined) return undefined;
+    }
+    out.push({ name: name.trim(), slug });
+  }
+  return out;
+}
+
+// Images of one post folder (assets/…, used in index.html or as "featured" in post.json) go to the media
+// library as WebP named <slug>-<file>; the files then point at the uploaded paths. Returns how many.
+async function uploadPostAssets(view, client, dir) {
+  const repo = view.repo;
+  const htmlRel = `${dir}/index.html`, metaRel = `${dir}/post.json`;
+  const html = repo.readLocal(htmlRel) || '';
+  const metaText = repo.readLocal(metaRel);
+  const { refs } = postAssetRefs(html, metaText);
+  const items = [...refs].map(([ref, alt]) => ({ ref, alt, file: path.join(repo.abs(dir), ...ref.replace(/^\.\//, '').split('/')) }));
+  const missing = items.filter(i => !fs.existsSync(i.file));
+  if (missing.length) throw new Error(`faltan ${missing.map(i => i.ref).join(', ')}`);
+  const files = [...new Set(items.map(i => i.file))];
+  const plan = planMedia(files.map(file => ({ file, size: fs.statSync(file).size })));
+  if (plan.blocked.length) throw new Error(plan.blocked.map(b => `${path.basename(b.file)}: ${b.reason}`).join('; '));
+  const converted = await convertImages(plan.convert, webpTargets(plan.convert, f => fs.existsSync(f)));
+  const slug = path.posix.basename(dir);
+  const map = new Map();
+  const uploaded = [];
+  for (const i of items) {
+    const out = converted.has(i.file) ? converted.get(i.file).out : i.file;
+    const name = `${slug}-${path.basename(out)}`;
+    const existing = await client.findMedia(mediaSlug(name)); // a rerun reuses what already went up
+    const data = existing || await client.uploadMedia(fs.readFileSync(out), name, { alt: i.alt || altFromName(name) });
+    map.set(i.ref, client.uploadPath(data.source_url));
+    uploaded.push(out);
+    log(`${existing ? 'existe ' : 'subido '} ${dir}/${i.ref} → ${data.source_url}`);
+  }
+  repo.writeLocal(htmlRel, replaceAssetRefs(html, map));
+  if (metaText !== null) repo.writeLocal(metaRel, replaceAssetRefs(metaText, map));
+  for (const f of new Set(uploaded)) {
+    try { await vscode.workspace.fs.delete(vscode.Uri.file(f), { useTrash: true }); } catch (e) { log(`No se pudo mandar a la Papelera ${f}: ${e.message}`); }
+  }
+  try { fs.rmdirSync(path.join(repo.abs(dir), 'assets')); } catch { /* not empty */ }
+  return map.size;
 }
 
 async function openRemoteDiff(view, rel, remote) {
@@ -422,13 +658,38 @@ async function cmdPushFiles(arg, all) {
   await push(view, rels);
 }
 
+// Right-click a folder → "Subir carpeta al sitio": every change inside it (posts/ = all new and edited posts).
+async function cmdPushFolder(arg) {
+  pruneSites();
+  const uri = arg && (arg.resourceUri || (arg instanceof vscode.Uri ? arg : null));
+  if (!uri) { const v = await resolveView(arg); if (v) await push(v, null); return; }
+  const folder = path.resolve(uri.fsPath);
+  const own = [...sites.values()].find(v => v.root === folder);
+  const view = own || viewForFile(folder);
+  if (!view) {
+    const inside = [...sites.values()].filter(v => v.root.startsWith(folder + path.sep));
+    if (!inside.length) return vscode.window.showInformationMessage('WP Sync: esta carpeta no tiene ningún sitio conectado.');
+    for (const v of inside) await push(v, null);
+    return;
+  }
+  const rel = own ? '' : view.repo.relOf(folder);
+  const within = r => !rel || r === rel || r.startsWith(rel + '/');
+  const rels = view.refresh().filter(c => within(c.rel) || (c.from && within(c.from))).map(c => c.rel);
+  if (!rels.length) return vscode.window.showInformationMessage(`WP Sync: no hay cambios en ${rel || host(view.site)}.`);
+  await push(view, rels);
+}
+
 async function cmdDiscard(arg, all) {
   const view = await resolveView(arg);
   if (!view) return;
   const rels = selectedFiles(arg, all).map(f => view.repo.relOf(f)).filter(Boolean);
   if (!rels.length) return;
-  const untracked = rels.filter(r => !view.repo.isTracked(r));
-  const msg = `¿Descartar los cambios locales de ${rels.length} archivo(s)? Se restaura la versión del sitio.` + (untracked.length ? ` ${untracked.length} archivo(s) nuevos se BORRARÁN: ${untracked.join(', ')}` : '');
+  const renamed = new Set(view.refresh().filter(c => c.kind === 'renamed').map(c => c.rel));
+  const untracked = rels.filter(r => !view.repo.isTracked(r) && !renamed.has(r));
+  const back = rels.filter(r => renamed.has(r));
+  const msg = `¿Descartar los cambios locales de ${rels.length} archivo(s)? Se restaura la versión del sitio.`
+    + (back.length ? ` ${back.length} renombrado(s) vuelven a su nombre anterior.` : '')
+    + (untracked.length ? ` ${untracked.length} archivo(s) nuevos se BORRARÁN: ${untracked.join(', ')}` : '');
   if (!await vscode.window.showWarningMessage(msg, { modal: true }, 'Descartar')) return;
   for (const r of rels) view.repo.discard(r);
   view.refresh();
@@ -438,7 +699,8 @@ async function cmdOpen(arg, admin) {
   const view = await resolveView(arg);
   if (!view) return;
   const file = selectedFiles(arg)[0];
-  const entry = file && view.repo.entryOf(view.repo.relOf(file));
+  const rel = file && view.repo.relOf(file);
+  const entry = rel && (view.repo.entryOf(rel) || ((view.list || []).find(c => c.rel === rel && c.kind === 'renamed') || {}).entry);
   if (!entry) return vscode.window.showInformationMessage('WP Sync: ese archivo todavía no existe en el sitio (súbelo primero).');
   let url = entry.link;
   if (admin || !url) {
@@ -451,7 +713,7 @@ async function cmdOpen(arg, admin) {
     url = admin ? `${view.site}/wp-admin/${admin}`
       : TEMPLATE_TYPES.has(entry.type)
         ? `${view.site}/wp-admin/site-editor.php?postType=${entry.type}&postId=${encodeURIComponent(entry.id)}&canvas=edit`
-        : `${view.site}/wp-admin/post.php?post=${entry.id}&action=edit`;
+        : `${view.site}/wp-admin/post.php?post=${entry.postId || entry.id}&action=edit`;
   }
   vscode.env.openExternal(vscode.Uri.parse(url));
 }
@@ -729,15 +991,21 @@ async function cmdUploadMedia(arg, all) {
   view = view || viewForFile(files[0].file) || nearbyView(files[0].file) || (sites.size ? await pickSite('¿A qué sitio subirlos?') : null);
   if (!view) return sites.size ? undefined : resolveView(null);
 
-  const plan = planMedia(files);
+  // Only what is inside media/: a post's images (assets/) go up with Subir, the rest is never touched.
+  const { inside, outside } = splitMediaFolder(files, view.root);
+  const outsideNote = outside.length ? `No se suben (están fuera de ${MEDIA_DIR}/):\n${outside.slice(0, 15).map(f => '  ' + path.relative(path.dirname(view.root), f.file)).join('\n')}${outside.length > 15 ? `\n  … y ${outside.length - 15} más` : ''}\n\n` : '';
+  if (!inside.length) {
+    return vscode.window.showWarningMessage(`WP Sync: Subir medios solo sube lo que está en ${MEDIA_DIR}/ del sitio.`, { modal: true, detail: `${outsideNote}Pon los archivos en ${path.join(view.root, MEDIA_DIR)} y vuelve a subir. Las imágenes de un post (assets/) se suben con Subir.` });
+  }
+  const plan = planMedia(inside);
   const targets = webpTargets(plan.convert, f => fs.existsSync(f)); // hero.png -> hero.webp (or hero-1.webp if taken)
   const total = plan.convert.length + plan.upload.length;
-  let detail = '';
+  let detail = outsideNote;
   if (plan.convert.length) detail += `Se convierten a WebP (máx. ${MAX_WIDTH}px de ancho; el original va a la Papelera):\n${plan.convert.map(f => '  ' + path.basename(f) + (targets.get(f) === f ? '' : ` → ${path.basename(targets.get(f))}`)).join('\n')}\n\n`;
   if (plan.upload.length) detail += `Se suben tal cual:\n${plan.upload.map(f => '  ' + path.basename(f)).join('\n')}\n\n`;
   if (plan.blocked.length) detail += `NO se suben:\n${plan.blocked.map(b => `  ${path.basename(b.file)}: ${b.reason}`).join('\n')}\n\n`;
   detail += 'Los archivos que ya estén en la biblioteca (mismo nombre) no se suben de nuevo.';
-  if ([...plan.convert, ...plan.upload].some(f => inMediaFolder(f, view.root))) detail += `\n\nDespués, los archivos de ${MEDIA_DIR}/ que queden en la biblioteca (subidos o que ya estaban) van a la Papelera.`;
+  detail += `\n\nDespués, los archivos de ${MEDIA_DIR}/ que queden en la biblioteca (subidos o que ya estaban) van a la Papelera.`;
   if (!total) return vscode.window.showWarningMessage('WP Sync: nada que subir.', { modal: true, detail });
   if (!await vscode.window.showWarningMessage(`¿Subir ${total} archivo(s) a la biblioteca de medios de ${host(view.site)}?`, { modal: true, detail }, 'Subir')) return;
   const client = await getClient(view.site); // before converting, so a cancelled login changes nothing
@@ -831,6 +1099,7 @@ function activate(context) {
   reg('wpsync.pullFolder', cmdPullFolder);
   reg('wpsync.push', async arg => { const v = await resolveView(arg); if (v) await push(v, arg === v.added ? v.added.resourceStates.map(s => v.repo.relOf(s.resourceUri.fsPath)) : arg === v.changes ? v.changes.resourceStates.map(s => v.repo.relOf(s.resourceUri.fsPath)) : null); });
   reg('wpsync.pushFile', cmdPushFiles);
+  reg('wpsync.pushFolder', cmdPushFolder);
   reg('wpsync.discard', cmdDiscard);
   reg('wpsync.refresh', async () => { await discoverSites(); for (const v of sites.values()) v.refresh(); });
   reg('wpsync.openOnSite', arg => cmdOpen(arg, false));
@@ -859,6 +1128,15 @@ function activate(context) {
     await push(view, [rel], { confirm: false });
   }));
   context.subscriptions.push(vscode.workspace.onDidChangeWorkspaceFolders(() => discoverSites()));
+  // A page/post renamed in VS Code: remember it, so it uploads as a slug change even if it was also edited.
+  context.subscriptions.push(vscode.workspace.onDidRenameFiles(e => {
+    for (const f of e.files) {
+      const view = viewForFile(f.oldUri.fsPath);
+      if (!view || view !== viewForFile(f.newUri.fsPath)) continue;
+      try { view.repo.recordRename(f.oldUri.fsPath, f.newUri.fsPath); } catch (err) { log(`No se pudo registrar el renombre de ${f.oldUri.fsPath}: ${err.message}`); }
+      view.scheduleRefresh();
+    }
+  }));
 
   // First edit of a local-only file (Additional CSS): explain where the real change has to be made.
   const warned = new Set();

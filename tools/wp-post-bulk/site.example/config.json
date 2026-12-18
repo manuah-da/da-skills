@@ -1,12 +1,7 @@
 {
   "source": { "listingUrl": "https://source.example/blog/" },
-  "siteUrl": "https://staging.example.com",
   "adapter": "adapter.cjs",
   "contentDir": "posts",
   "manifest": "manifest.json",
-  "checkpoint": ".upload-state.json",
-  "mediaPrefix": "blog",
-  "categorySlugs": ["blog"],
-  "newStatus": "draft",
-  "existingMode": "skip"
+  "categorySlugs": ["blog"]
 }
