@@ -16,7 +16,7 @@ Si eres una IA: lee este archivo completo y luego **solo** la nota que correspon
 | `.claude/skills/wp-sync-pages/` | Skill: migrar o crear una página/formulario paso a paso | sí |
 | `extension/` | Código de la extensión WP Sync + `wp-sync.vsix` (el instalable) | sí |
 | `tools/site-scrape/` | Script que scrapea una lista de URLs para migrar un sitio | sí |
-| `tools/wp-post-bulk/` | Script para migrar un blog completo a Posts | sí (sin contenido de clientes) |
+| `tools/wp-post-bulk/` | Script para migrar un blog completo a Posts | sí; sus carpetas `site-<cliente>/` no |
 | `tools/reviews-bulk/` | Script de consola para subir reviews en bulk (plugin Customer Reviews) | sí |
 | `<Sitio>/stg/`, `<Sitio>/prd/` | Carpetas de cada sitio creadas por WP Sync (`pages/`, `forms/`, `css/`, `media/`…) | no |
 | `styles.scss` | CSS global del sitio en curso, en SCSS (`docs/notas/scss-sitio.md`) | sí |
@@ -51,12 +51,13 @@ El `.gitignore` de la raíz es una lista de lo que **sí** se sube: cualquier ot
 | Migrar **muchas páginas** / un sitio (lista de URLs) | `docs/notas/migracion.md` (script `tools/site-scrape` → plan → adaptar → subir con WP Sync) |
 | Migrar **todo un blog** (artículos → Posts) en lote | `docs/notas/posts-bulk.md` (herramienta `tools/wp-post-bulk`) |
 | Migrar / subir **reviews** (plugin Customer Reviews) en bulk | `docs/notas/reviews.md` (herramienta `tools/reviews-bulk`) |
-| Cambiar la extensión WP Sync | `extension/readme.md` (sección Desarrollo) |
+| Instalar, entender o cambiar la extensión WP Sync | `extension/PARA-CLAUDE.md` (y `extension/readme.md`) |
 
 ## Plantillas
 - `docs/templates/page-blocks.html` — respaldo del modo bloques; la base real es una página del propio sitio. Se puede agregar estilo y cambiar el layout del contenido.
 - `docs/templates/page-custom.html` — modo custom, **fijo**: solo cambia el h1 y lo que va dentro de `<!-- wp:html -->`.
 - `docs/templates/form/` — los 5 archivos de un formulario CF7: `form.html`, `mail.json`, `mail-2.json`, `messages.json`, `settings.txt`.
+- `docs/templates/form-file-upload.html` — campo para subir archivos/fotos en un form CF7 (varios archivos → un .zip). Ver `docs/notas/formularios.md`.
 
 Los `{{PLACEHOLDERS}}` se reemplazan; nunca dejes uno en el archivo final. El heading (h1) y el wrapper nunca se mueven; detalle por modo en `docs/notas/paginas.md`.
 

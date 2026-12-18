@@ -25,7 +25,7 @@ Son 3 pasos:
 ## Qué cambia por sitio (lo único que escribe la IA)
 `prepare.cjs` es general: **no se modifica**. Por cada sitio:
 
-1. Copia `site.example/` → `site-<cliente>/`.
+1. Copia `site.example/` → `site-<cliente>/`. Las carpetas `site-<cliente>/` son de clientes: **no se suben al repo** (`.gitignore`).
 2. `site-<cliente>/config.json`:
    | Clave | Qué es |
    |---|---|
@@ -61,7 +61,7 @@ node prepare.cjs --config=site-<cliente>/config.json
 - `La categoría no existe en el sitio`: pasa al guardar-y-subir; con **Subir** la extensión ofrece crearla (o se elige una que exista).
 
 ## Caso Shopify + Bloggle (ej. Anchor Marine)
-- El sitio bloquea scripts → `site/export-from-browser.js`: se corre una vez en la consola del navegador sobre `/blogs/<blog>`, recorre listado + paginación + feed Atom (`/blogs/<blog>.atom`, trae la fecha original) y cada artículo, y descarga un JSON. El adapter lee ese JSON en `fetchHtml()` y `discover()`.
+- El sitio bloquea scripts → `export-shopify-blog.js` (cambia `BLOG` si no es `/blogs/blog`): se corre una vez en la consola del navegador sobre `/blogs/<blog>`, recorre listado + paginación + feed Atom (`/blogs/<blog>.atom`, trae la fecha original) y cada artículo, y descarga un JSON. El adapter lee ese JSON en `fetchHtml()` y `discover()`.
 - Contenido en `#bloggy--article`. Bloques de Bloggle → Gutenberg (con `blocksHtml`):
   | Bloggle | Gutenberg |
   |---|---|
@@ -76,7 +76,7 @@ node prepare.cjs --config=site-<cliente>/config.json
 - Imágenes del CDN con `?width=1600` (los originales pesan varios MB). Imagen destacada = `og:image` del artículo.
 
 ## Caso origen WordPress con API abierta (ej. Florida RVs, InteractRV)
-- Prueba primero `<blog>/wp-json/wp/v2/posts?per_page=100&_embed=wp:featuredmedia` (header `x-wp-total` = total real). Si responde, el adapter lee de ahí: sin listado, sin paginación y sin export del navegador. Ejemplo: `site-floridarvs/adapter.cjs`.
+- Prueba primero `<blog>/wp-json/wp/v2/posts?per_page=100&_embed=wp:featuredmedia` (header `x-wp-total` = total real). Si responde, el adapter lee de ahí: sin listado, sin paginación y sin export del navegador. `discover()` pide `?per_page=100&page=N&_embed=wp:featuredmedia` hasta `x-wp-totalpages` y guarda los posts; `fetchHtml()` devuelve `content.rendered`; `extract()` toma `title.rendered`, `date`, `excerpt.rendered` y `_embedded['wp:featuredmedia'][0]`.
 - `content.rendered` ya trae bloques renderizados: figure+figcaption (con links) → `wp:image` con `wp-element-caption`, `hr` → `wp:separator`, se quita el plugin de compartir (`.hupso-share-buttons`).
 - Imagen destacada: si es la misma foto que la primera del post (`foto-1024x683.jpg`, `foto-1.jpg` = `foto.jpg`), reusar la del contenido para subirla una sola vez.
 - Imágenes enlazadas desde Google Docs (`googleusercontent`) pueden dar 404: el adapter las quita y avisa en vez de tumbar el lote.

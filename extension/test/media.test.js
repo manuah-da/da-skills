@@ -37,33 +37,33 @@ const server = http.createServer((req, res) => {
   await new Promise(r => server.listen(0, r));
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'wpsync-media-'));
   try {
-    assert.equal(mediaSlug('Hopf Parts_Cub Cadet.WEBP'), 'hopf-parts_cub-cadet');
+    assert.equal(mediaSlug('Acme Parts_Cub Cadet.WEBP'), 'acme-parts_cub-cadet');
     assert.equal(mediaSlug('briggs & straton logo.png'), 'briggs-straton-logo');
-    assert.equal(altFromName('hopf-parts-cub-cadet.webp'), 'hopf parts cub cadet');
+    assert.equal(altFromName('acme-parts-cub-cadet.webp'), 'acme parts cub cadet');
     assert.ok(isMediaFile('a.WEBP') && !isMediaFile('a.html'));
 
     const client = new WpClient(`http://127.0.0.1:${server.address().port}`, 'u', 'p');
     assert.equal((await client.findMedia('already-there')).id, 1);
     assert.equal(await client.findMedia('nope'), null);
-    const data = await client.uploadMedia(Buffer.from('RIFFxxxxWEBP'), 'hopf-parts-echo.webp', { alt: 'ECHO' });
-    assert.deepEqual(uploads[0], { name: 'hopf-parts-echo.webp', type: 'image/webp', size: 12 });
+    const data = await client.uploadMedia(Buffer.from('RIFFxxxxWEBP'), 'acme-parts-echo.webp', { alt: 'ECHO' });
+    assert.deepEqual(uploads[0], { name: 'acme-parts-echo.webp', type: 'image/webp', size: 12 });
     assert.equal(media.find(m => m.id === data.id).alt_text, 'ECHO');
     await assert.rejects(client.uploadMedia(Buffer.from('x'), 'a.exe'), /no soportado/);
 
     // Page references the predicted path; upload landed in 2026/12 -> page is updated.
     const repo = new SiteRepo(root);
     repo.init({ site: 'http://x', types: [] });
-    repo.writeLocal('pages/part-finder.html', '<img src="/wp-content/uploads/2026/11/hopf-parts-echo.webp"><img src="https://site.com/wp-content/uploads/2024/03/hopf-parts-echo.webp" alt=""><img src="/wp-content/uploads/2026/11/hopf-parts-echo.webp.bak">');
+    repo.writeLocal('pages/part-finder.html', '<img src="/wp-content/uploads/2026/11/acme-parts-echo.webp"><img src="https://site.com/wp-content/uploads/2024/03/acme-parts-echo.webp" alt=""><img src="/wp-content/uploads/2026/11/acme-parts-echo.webp.bak">');
     repo.writeLocal('pages/other.html', '<img src="/wp-content/uploads/2026/11/other.webp">');
-    const changed = repo.fixUploadPaths('hopf-parts-echo.webp', new URL(data.source_url).pathname);
+    const changed = repo.fixUploadPaths('acme-parts-echo.webp', new URL(data.source_url).pathname);
     assert.deepEqual(changed, ['pages/part-finder.html']);
-    assert.equal(repo.readLocal('pages/part-finder.html'), '<img src="/wp-content/uploads/2026/12/hopf-parts-echo.webp"><img src="/wp-content/uploads/2026/12/hopf-parts-echo.webp" alt=""><img src="/wp-content/uploads/2026/11/hopf-parts-echo.webp.bak">');
-    assert.deepEqual(repo.fixUploadPaths('hopf-parts-echo.webp', '/wp-content/uploads/2026/12/hopf-parts-echo.webp'), []);
+    assert.equal(repo.readLocal('pages/part-finder.html'), '<img src="/wp-content/uploads/2026/12/acme-parts-echo.webp"><img src="/wp-content/uploads/2026/12/acme-parts-echo.webp" alt=""><img src="/wp-content/uploads/2026/11/acme-parts-echo.webp.bak">');
+    assert.deepEqual(repo.fixUploadPaths('acme-parts-echo.webp', '/wp-content/uploads/2026/12/acme-parts-echo.webp'), []);
 
     // Duplicate name renamed by WordPress (-1) -> page points at the renamed file.
-    const dup = await client.uploadMedia(Buffer.from('x'), 'hopf-parts-echo.webp');
-    repo.fixUploadPaths('hopf-parts-echo.webp', new URL(dup.source_url).pathname);
-    assert.ok(repo.readLocal('pages/part-finder.html').startsWith('<img src="/wp-content/uploads/2026/12/hopf-parts-echo-1.webp">'));
+    const dup = await client.uploadMedia(Buffer.from('x'), 'acme-parts-echo.webp');
+    repo.fixUploadPaths('acme-parts-echo.webp', new URL(dup.source_url).pathname);
+    assert.ok(repo.readLocal('pages/part-finder.html').startsWith('<img src="/wp-content/uploads/2026/12/acme-parts-echo-1.webp">'));
     console.log('All media tests passed');
   } finally {
     server.close();

@@ -98,16 +98,16 @@ function envOf(site) {
   return 'Prd';
 }
 
-// "trailerbossstg.wpenginepowered.com" and "www.trailerboss.com" -> "trailerboss" (same site, other env).
+// "rivermarinestg.wpenginepowered.com" and "www.rivermarine.com" -> "rivermarine" (same site, other env).
 function hostBase(site) {
   const first = new URL(site).hostname.toLowerCase().split('.').filter(l => l !== 'www')[0] || 'site';
   return first.replace(/[-_]?(stg|staging|dev|develop|test|prd|prod|production|live)$/, '').replace(/^(stg|staging|dev|test)[-_]/, '') || first;
 }
 
-// Same site with or without "www.": trailerboss.com == www.trailerboss.com, but not evil.com.
+// Same site with or without "www.": rivermarine.com == www.rivermarine.com, but not evil.com.
 const sameSite = (a, b) => String(a).toLowerCase().replace(/^www\./, '') === String(b).toLowerCase().replace(/^www\./, '');
 
-// Same folder whatever the spacing/case: "Trailer Boss" == "trailerboss" == "trailer-boss".
+// Same folder whatever the spacing/case: "River Marine" == "rivermarine" == "river-marine".
 const folderKey = name => String(name).toLowerCase().replace(/[^a-z0-9]/g, '');
 
 // Folder for a site: "<Site Name>/prd" or "<Site Name>/stg".
@@ -125,7 +125,7 @@ function decodeEntities(s) {
     .trim();
 }
 
-// "Hopf Outdoor Power › Stg" (name/env can be overridden in .wpsync/config.json).
+// "Acme Outdoor Power › Stg" (name/env can be overridden in .wpsync/config.json).
 const siteLabel = cfg => `${cfg.name || new URL(cfg.site).host} › ${cfg.env || envOf(cfg.site)}`;
 
 const isCreatable = type => !type.kind && !TEMPLATE_TYPES.has(type.slug) && type.slug !== 'wp_navigation';
@@ -166,7 +166,7 @@ class WpClient {
         if (!(r.headers.get('content-type') || '').includes('json')) continue;
         const end = new URL(r.url);
         if (end.host !== start.host) {
-          // Only the same site with or without "www." (trailerboss.com -> www.trailerboss.com):
+          // Only the same site with or without "www." (rivermarine.com -> www.rivermarine.com):
           // the password must never follow a redirect to another domain.
           if (!sameSite(end.hostname, start.hostname)) { foreign = end.host; break probe; }
           // Talk to that host directly, otherwise the Authorization header is dropped on the redirect.

@@ -1,6 +1,6 @@
-// Site like trailerboss.com: apex redirects to www, Cloudflare blocks a fake "Chrome" UA,
+// Site like rivermarine.com: apex redirects to www, Cloudflare blocks a fake "Chrome" UA,
 // and every REST route is hidden from guests (404 rest_no_route).
-// Fake host names (trailerboss.test, www.trailerboss.test, ...) point at local servers through a fetch
+// Fake host names (rivermarine.test, www.rivermarine.test, ...) point at local servers through a fetch
 // wrapper that follows redirects like the real one (Authorization is dropped on another origin).
 const assert = require('node:assert/strict');
 const http = require('node:http');
@@ -39,21 +39,21 @@ const serve = handler => new Promise(r => {
 
 (async () => {
   try {
-    HOSTS['www.trailerboss.test'] = await serve((req, res) => {
+    HOSTS['www.rivermarine.test'] = await serve((req, res) => {
       if (/Chrome/.test(req.headers['user-agent'] || '')) { res.writeHead(403, { 'content-type': 'text/html' }); return res.end('<title>Attention Required! | Cloudflare</title>'); }
       if (req.headers.authorization !== AUTH) return json(res, 404, { code: 'rest_no_route', message: 'No route was found matching the URL and request method.' });
       if (req.url.startsWith('/wp-json/wp/v2/users/me')) return json(res, 200, { id: 7, name: 'Editor', roles: ['editor'] });
-      if (req.url.startsWith('/wp-json/')) return json(res, 200, { name: 'Trailer Boss', routes: {} });
+      if (req.url.startsWith('/wp-json/')) return json(res, 200, { name: 'River Marine', routes: {} });
       res.writeHead(404); res.end();
     });
-    HOSTS['trailerboss.test'] = await serve(redirectTo('http://www.trailerboss.test'));
+    HOSTS['rivermarine.test'] = await serve(redirectTo('http://www.rivermarine.test'));
 
-    const client = new WpClient('http://trailerboss.test', 'editor', 'abcd 1234');
+    const client = new WpClient('http://rivermarine.test', 'editor', 'abcd 1234');
     const me = await client.me();
     assert.equal(me.name, 'Editor');
-    assert.equal(client.site, 'http://www.trailerboss.test', 'talks to the www host directly');
+    assert.equal(client.site, 'http://www.rivermarine.test', 'talks to the www host directly');
     assert.match(client.ua, /^WP-Sync/);
-    assert.equal((await client.siteInfo()).name, 'Trailer Boss', 'site name read with credentials');
+    assert.equal((await client.siteInfo()).name, 'River Marine', 'site name read with credentials');
 
     // a redirect to another domain is refused, and the password never reaches it
     let foreignAuth = 0;
@@ -71,15 +71,15 @@ const serve = handler => new Promise(r => {
   } catch (e) { console.error(e); process.exitCode = 1; } finally { for (const s of servers) { s.closeAllConnections(); s.close(); } }
 })();
 
-assert.ok(sameSite('trailerboss.com', 'www.trailerboss.com'));
-assert.ok(sameSite('WWW.TrailerBoss.com', 'trailerboss.com'));
-assert.ok(!sameSite('trailerboss.com', 'evil.com'));
-assert.ok(!sameSite('trailerboss.com', 'trailerboss.com.evil.com'));
-assert.ok(!sameSite('shop.trailerboss.com', 'trailerboss.com'));
+assert.ok(sameSite('rivermarine.com', 'www.rivermarine.com'));
+assert.ok(sameSite('WWW.RiverMarine.com', 'rivermarine.com'));
+assert.ok(!sameSite('rivermarine.com', 'evil.com'));
+assert.ok(!sameSite('rivermarine.com', 'rivermarine.com.evil.com'));
+assert.ok(!sameSite('shop.rivermarine.com', 'rivermarine.com'));
 
 // stg and prd of the same site land in one parent folder
 const { siteFolder, folderKey, hostBase } = require('../src/core');
-assert.deepEqual(siteFolder('', 'https://trailerbossstg.wpenginepowered.com'), ['trailerboss', 'stg']);
-assert.deepEqual(siteFolder('', 'https://www.trailerboss.com'), ['trailerboss', 'prd']);
-assert.deepEqual(siteFolder('Trailer Boss', 'https://www.trailerboss.com'), ['Trailer Boss', 'prd']);
-assert.equal(folderKey('Trailer Boss'), folderKey(hostBase('https://trailerboss-stg.wpengine.com')));
+assert.deepEqual(siteFolder('', 'https://rivermarinestg.wpenginepowered.com'), ['rivermarine', 'stg']);
+assert.deepEqual(siteFolder('', 'https://www.rivermarine.com'), ['rivermarine', 'prd']);
+assert.deepEqual(siteFolder('River Marine', 'https://www.rivermarine.com'), ['River Marine', 'prd']);
+assert.equal(folderKey('River Marine'), folderKey(hostBase('https://rivermarine-stg.wpengine.com')));

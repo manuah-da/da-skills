@@ -7,15 +7,15 @@ const { SiteRepo, planLatest, swapSiteUrl } = require('../src/core');
 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'wpsync-latest-'));
 const mk = (env, site, items) => {
-  const repo = new SiteRepo(path.join(tmp, 'Hopf', env));
-  repo.init({ site, name: 'Hopf', types: [] });
+  const repo = new SiteRepo(path.join(tmp, 'Acme', env));
+  repo.init({ site, name: 'Acme', types: [] });
   const state = { items: {} };
   for (const [rel, id, modified, content] of items) { state.items[rel] = { type: 'page', id, modified }; repo.writeBase(rel, content); repo.writeLocal(rel, content); }
   repo.saveState(state);
   return repo;
 };
 try {
-  const STG = 'https://hopfoutdoorstg.wpenginepowered.com', PRD = 'https://www.hopfoutdoor.com';
+  const STG = 'https://acmeoutdoorstg.wpenginepowered.com', PRD = 'https://www.acmeoutdoor.com';
   const stg = mk('stg', STG, [
     ['pages/a.html', 1, '2026-11-26T10:00:00', `<a href="${STG}/parts/">new on stg</a>`], // stg newer
     ['pages/b.html', 2, '2026-01-01T00:00:00', 'old b'],                                  // prd newer
@@ -26,7 +26,7 @@ try {
   ]);
   const prd = mk('prd', PRD, [
     ['pages/a.html', 91, '2026-03-01T00:00:00', 'old a'],
-    ['pages/b.html', 92, '2026-11-20T00:00:00', `{"url":"https:\/\/www.hopfoutdoor.com\/x"} new b`],
+    ['pages/b.html', 92, '2026-11-20T00:00:00', `{"url":"https:\/\/www.acmeoutdoor.com\/x"} new b`],
     ['pages/c.html', 93, '2026-11-20T00:00:00', 'new c'],
     ['pages/d.html', 94, '2026-01-01T00:00:00', 'same'],
     ['pages/e.html', 95, '2026-02-02T00:00:00', 'e prd'],
@@ -36,8 +36,8 @@ try {
   const { plan, onlyIn, keptLocal, ties } = planLatest([stg, prd]);
   const sum = plan.map(p => [p.rel, p.toSite === PRD ? 'to prd' : 'to stg', p.content]);
   assert.deepEqual(sum, [
-    ['pages/a.html', 'to prd', '<a href="https://www.hopfoutdoor.com/parts/">new on stg</a>'],
-    ['pages/b.html', 'to stg', '{"url":"https:\/\/hopfoutdoorstg.wpenginepowered.com\/x"} new b'],
+    ['pages/a.html', 'to prd', '<a href="https://www.acmeoutdoor.com/parts/">new on stg</a>'],
+    ['pages/b.html', 'to stg', '{"url":"https:\/\/acmeoutdoorstg.wpenginepowered.com\/x"} new b'],
   ]);
   assert.deepEqual(keptLocal.map(k => k.rel), ['pages/c.html']);
   assert.deepEqual(ties, ['pages/e.html']);
