@@ -1,0 +1,213 @@
+<!--
+  Campo para subir archivos en un form CF7 (estándar: docs/notas/formularios.md → "Subir archivos").
+  Varios archivos → el navegador achica las fotos (1600 px, JPG) y los junta en UN .zip que va en el [file] de CF7.
+
+  1) El bloque FIELD va en form.html donde va el campo (normalmente antes del textarea). Todo en UNA línea.
+     Reemplaza {{FIELD}} (nombre del campo, ej. trade-photos), {{LABEL}}, {{TITLE}}, {{HINT}}, {{ZIP}} (ej. trade-in-photos.zip),
+     {{NOUN}} (photo | file), {{MAX}} (cuántos archivos, ej. 10), {{ACCEPT}} y {{FILETYPES}}:
+       fotos:      ACCEPT image/jpeg,image/png,image/webp                       FILETYPES zip|jpg|jpeg|png|webp
+       documentos: ACCEPT .pdf,.doc,.docx,image/jpeg,image/png,image/webp       FILETYPES zip|pdf|doc|docx|jpg|jpeg|png|webp
+  2) <style> y <script> van UNA vez al final de form.html (sirven para todos los campos del form).
+  3) mail.json → "attachments": "[{{FIELD}}]"  (mail-2.json no lleva adjuntos).
+  No metas "&", "&&" ni "<" en el script: WordPress/CF7 los cambian y el script deja de funcionar.
+-->
+
+<!-- FIELD -->
+  <div class="form-wrapper__field full">
+    <span class="form-wrapper__label">{{LABEL}}</span>
+    <div class="form-upload" data-max-files="{{MAX}}" data-max-mb="5" data-zip-name="{{ZIP}}" data-noun="{{NOUN}}"><div class="form-upload__box" role="button" tabindex="0" aria-label="{{TITLE}}"><span class="form-upload__icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 16.5v2A1.5 1.5 0 0 0 5.5 20h13a1.5 1.5 0 0 0 1.5-1.5v-2"/><path d="M12 15V4"/><path d="m7.5 8.5 4.5-4.5 4.5 4.5"/></svg></span><span class="form-upload__text"><strong class="form-upload__title">{{TITLE}}</strong><span class="form-upload__hint">{{HINT}}</span></span></div><div class="form-upload__grid"></div><span class="form-upload__status" aria-live="polite"></span><input type="file" class="form-upload__picker" accept="{{ACCEPT}}" multiple>[file {{FIELD}} filetypes:{{FILETYPES}} limit:5mb]</div>
+  </div>
+<!-- /FIELD -->
+
+<!-- ASSETS (al final de form.html) -->
+<style>
+.wpcf7 .form-upload{position:relative;margin:6px 0 15px;font-family:"Open Sans",sans-serif}
+.wpcf7 .form-upload p{display:contents;margin:0}
+.wpcf7 .form-upload br{display:none}
+.wpcf7 .form-upload:not(.is-ready) .form-upload__box{display:none}
+.wpcf7 .form-upload__box{display:flex;align-items:center;gap:14px;min-height:86px;padding:16px 18px;border:2px dashed #a0a0a0;border-radius:6px;background:#f7f9fb;cursor:pointer;transition:all ease-in-out .2s}
+.wpcf7 .form-upload__box:hover,.wpcf7 .form-upload__box:focus-visible,.wpcf7 .form-upload.is-drag .form-upload__box{border-color:var(--main-color,#00558e);background:#edf5f8;box-shadow:0 1px 7px 0 rgba(0,85,142,.25);outline:none}
+.wpcf7 .form-upload.is-error .form-upload__box{border-color:#dc3232}
+.wpcf7 .form-upload__icon{flex:0 0 52px;display:flex;align-items:center;justify-content:center;width:52px;height:52px;border-radius:50%;background:var(--main-color,#00293e);color:#fff}
+.wpcf7 .form-upload__text{flex:1 1 0;min-width:0;display:flex;flex-direction:column;gap:2px}
+.wpcf7 .form-upload__title{color:#1d2a33;font-size:15px;font-weight:700;line-height:1.3}
+.wpcf7 .form-upload__hint{color:#5f6b75;font-size:13px;line-height:1.4}
+.wpcf7 .form-upload__grid{display:none;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:10px;margin-top:12px}
+.wpcf7 .form-upload.has-files .form-upload__grid{display:grid}
+.wpcf7 .form-upload__item{position:relative;aspect-ratio:1;border:1px solid #dde3e8;border-radius:6px;background:#f0f3f5;overflow:hidden}
+.wpcf7 .form-upload__item img{display:block;width:100%;height:100%;object-fit:cover}
+.wpcf7 .form-upload__item.is-loading::before{content:"";position:absolute;top:50%;left:50%;width:24px;height:24px;margin:-12px 0 0 -12px;border:3px solid #c5cdd3;border-top-color:var(--main-color,#00558e);border-radius:50%;animation:formUploadSpin .8s linear infinite}
+@keyframes formUploadSpin{to{transform:rotate(360deg)}}
+.wpcf7 .form-upload__ext{position:absolute;top:50%;left:0;right:0;margin-top:-22px;color:var(--main-color,#00293e);font-size:18px;font-weight:700;text-align:center}
+.wpcf7 .form-upload__fname{position:absolute;left:6px;right:6px;bottom:8px;overflow:hidden;color:#5f6b75;font-size:11px;line-height:1.3;text-align:center;text-overflow:ellipsis;white-space:nowrap}
+.wpcf7 .form-upload__del{position:absolute;top:5px;right:5px;z-index:1;width:26px;height:26px;padding:0;border:0;border-radius:50%;background:rgba(0,41,62,.85);color:#fff;font-size:17px;line-height:26px;text-align:center;cursor:pointer;transition:background ease-in-out .2s}
+.wpcf7 .form-upload__del:hover,.wpcf7 .form-upload__del:focus-visible{background:#dc3232}
+.wpcf7 .form-upload__status{display:block;margin-top:8px;color:#5f6b75;font-size:13px}
+.wpcf7 .form-upload__status:empty{display:none}
+.wpcf7 .form-upload.is-error .form-upload__status{color:#dc3232}
+.wpcf7 .form-upload__picker{display:none}
+.wpcf7 .form-upload.is-ready input.wpcf7-file{position:absolute;top:0;left:0;width:1px;height:1px;opacity:0;pointer-events:none}
+.wpcf7 .form-upload .wpcf7-not-valid-tip{display:block;margin-top:8px}
+@media (max-width:575px){.wpcf7 .form-upload__box{padding:14px}.wpcf7 .form-upload__grid{grid-template-columns:repeat(3,1fr)}}
+</style>
+<script>
+  /* Several files in one CF7 [file] field: photos are resized in the browser and everything goes as one .zip. */
+  jQuery(function ($) {
+    if (typeof DataTransfer === 'undefined') return;
+    try { new DataTransfer(); } catch (err) { return; }
+    var MAX_SIDE = 1600, QUALITY = 0.8, CRC = [];
+    for (var n = 0; n !== 256; n++) {
+      var c = n;
+      for (var k = 0; k !== 8; k++) c = (c % 2) ? (0xEDB88320 ^ (c >>> 1)) : (c >>> 1);
+      CRC[n] = c >>> 0;
+    }
+    function crc32(bytes) {
+      var c = 0xFFFFFFFF;
+      for (var i = 0; i !== bytes.length; i++) c = CRC[((c ^ bytes[i]) >>> 0) % 256] ^ (c >>> 8);
+      return (c ^ 0xFFFFFFFF) >>> 0;
+    }
+    function makeZip(entries) {
+      var parts = [], central = [], offset = 0, cdSize = 0, enc = new TextEncoder(), d = new Date();
+      var time = d.getHours() * 2048 + d.getMinutes() * 32 + Math.floor(d.getSeconds() / 2);
+      var date = (d.getFullYear() - 1980) * 512 + (d.getMonth() + 1) * 32 + d.getDate();
+      entries.forEach(function (e) {
+        var name = enc.encode(e.name), crc = crc32(e.bytes), size = e.bytes.length;
+        var h = new DataView(new ArrayBuffer(30));
+        h.setUint32(0, 0x04034b50, true); h.setUint16(4, 20, true); h.setUint16(6, 0x0800, true); h.setUint16(8, 0, true);
+        h.setUint16(10, time, true); h.setUint16(12, date, true); h.setUint32(14, crc, true);
+        h.setUint32(18, size, true); h.setUint32(22, size, true); h.setUint16(26, name.length, true); h.setUint16(28, 0, true);
+        parts.push(h.buffer, name, e.bytes);
+        var cd = new DataView(new ArrayBuffer(46));
+        cd.setUint32(0, 0x02014b50, true); cd.setUint16(4, 20, true); cd.setUint16(6, 20, true); cd.setUint16(8, 0x0800, true);
+        cd.setUint16(10, 0, true); cd.setUint16(12, time, true); cd.setUint16(14, date, true); cd.setUint32(16, crc, true);
+        cd.setUint32(20, size, true); cd.setUint32(24, size, true); cd.setUint16(28, name.length, true); cd.setUint16(30, 0, true);
+        cd.setUint16(32, 0, true); cd.setUint16(34, 0, true); cd.setUint16(36, 0, true); cd.setUint32(38, 0, true); cd.setUint32(42, offset, true);
+        central.push(cd.buffer, name);
+        cdSize += 46 + name.length;
+        offset += 30 + name.length + size;
+      });
+      var end = new DataView(new ArrayBuffer(22));
+      end.setUint32(0, 0x06054b50, true); end.setUint16(4, 0, true); end.setUint16(6, 0, true);
+      end.setUint16(8, entries.length, true); end.setUint16(10, entries.length, true);
+      end.setUint32(12, cdSize, true); end.setUint32(16, offset, true); end.setUint16(20, 0, true);
+      return new Blob(parts.concat(central, [end.buffer]), { type: 'application/zip' });
+    }
+    function shrink(file) {
+      return new Promise(function (resolve) {
+        var url = URL.createObjectURL(file), img = new Image();
+        img.onload = function () {
+          var scale = Math.min(1, MAX_SIDE / Math.max(img.naturalWidth, img.naturalHeight));
+          var w = Math.round(img.naturalWidth * scale), h = Math.round(img.naturalHeight * scale);
+          var canvas = document.createElement('canvas'), ctx = canvas.getContext('2d');
+          canvas.width = w; canvas.height = h;
+          ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, w, h); ctx.drawImage(img, 0, 0, w, h);
+          URL.revokeObjectURL(url);
+          canvas.toBlob(function (blob) { resolve(blob); }, 'image/jpeg', QUALITY);
+        };
+        img.onerror = function () { URL.revokeObjectURL(url); resolve(null); };
+        img.src = url;
+      });
+    }
+    function extOf(name) { var m = /\.([a-zA-Z0-9]+)$/.exec(String(name)); return m ? m[1].toLowerCase() : ''; }
+    function cleanName(name, ext) {
+      var base = String(name).replace(/\.[^.]+$/, '').replace(/[^a-zA-Z0-9_-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40);
+      return (base || 'file') + (ext ? '.' + ext : '');
+    }
+    function mb(bytes) { return bytes >= 1048576 ? (bytes / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(bytes / 1024)) + ' KB'; }
+    $('.form-upload').each(function () {
+      var wrap = $(this), box = wrap.find('.form-upload__box'), grid = wrap.find('.form-upload__grid');
+      var status = wrap.find('.form-upload__status'), picker = wrap.find('.form-upload__picker');
+      var field = wrap.find('input.wpcf7-file'), form = field.closest('form');
+      if (!field.length) return;
+      var maxFiles = Number(wrap.data('max-files')) || 10, maxBytes = (Number(wrap.data('max-mb')) || 5) * 1048576;
+      var zipName = String(wrap.data('zip-name') || 'files.zip'), noun = String(wrap.data('noun') || 'file');
+      var accept = String(picker.attr('accept') || '').toLowerCase().split(',').map(function (t) { return t.trim(); }).filter(Boolean);
+      var items = [];
+      wrap.addClass('is-ready');
+      function allowed(file) {
+        if (!accept.length) return true;
+        var type = String(file.type).toLowerCase(), name = String(file.name).toLowerCase();
+        return accept.some(function (t) {
+          if (t.charAt(0) === '.') return name.slice(-t.length) === t;
+          if (t.slice(-2) === '/*') return type.indexOf(t.slice(0, -1)) === 0;
+          return type === t;
+        });
+      }
+      function count(n) { return n + ' ' + noun + (n === 1 ? '' : 's'); }
+      function say(text, isError) { status.text(text || ''); wrap.toggleClass('is-error', !!isError); }
+      function sync(note) {
+        var dt = new DataTransfer();
+        var pending = items.filter(function (p) { return !p.bytes; }).length;
+        wrap.toggleClass('has-files', items.length > 0);
+        form.find('input[type="submit"]').prop('disabled', pending > 0);
+        if (pending) { field[0].files = dt.files; say('Preparing ' + noun + 's…'); return; }
+        if (!items.length) { field[0].files = dt.files; say(note, !!note); return; }
+        var zip = makeZip(items.map(function (p, i) { return { name: String(i + 1).padStart(2, '0') + '-' + p.name, bytes: p.bytes }; }));
+        if (zip.size > maxBytes) {
+          field[0].files = dt.files;
+          say('Your ' + noun + 's add up to ' + mb(zip.size) + ' (max ' + mb(maxBytes) + '). Please remove one or two.', true);
+          return;
+        }
+        dt.items.add(new File([zip], zipName, { type: 'application/zip' }));
+        field[0].files = dt.files;
+        if (note) say(note, true);
+        else say(count(items.length) + ' ready · ' + mb(zip.size));
+      }
+      function remove(p, note) {
+        items = items.filter(function (x) { return x !== p; });
+        if (p.url) URL.revokeObjectURL(p.url);
+        p.tile.remove();
+        sync(note);
+      }
+      function add(list) {
+        var all = Array.prototype.slice.call(list || []), files = all.filter(allowed), note = '';
+        if (files.length !== all.length) note = 'Some ' + noun + 's were left out (that type is not allowed).';
+        var room = Math.max(maxFiles - items.length, 0);
+        if (files.length > room) { note = 'You can send up to ' + count(maxFiles) + '; the rest were left out.'; files = files.slice(0, room); }
+        if (!files.length) { sync(note); return; }
+        files.forEach(function (file) {
+          var resize = /^image\/(jpeg|png|webp)$/.test(file.type), ext = extOf(file.name);
+          var p = { name: cleanName(file.name, resize ? 'jpg' : ext), bytes: null, url: '' };
+          var tile = $(document.createElement('div')).addClass('form-upload__item is-loading');
+          var del = $(document.createElement('button')).attr({ type: 'button', 'aria-label': 'Remove ' + noun }).addClass('form-upload__del').text('×');
+          p.tile = tile.append(del).appendTo(grid);
+          del.on('click', function (e) { e.stopPropagation(); remove(p); });
+          items.push(p);
+          (resize ? shrink(file) : Promise.resolve(file)).then(function (blob) {
+            if (items.indexOf(p) === -1) return null;
+            if (!blob) { remove(p, 'One ' + noun + ' could not be read. Please use JPG, PNG or WEBP.'); return null; }
+            return blob.arrayBuffer().then(function (buf) {
+              if (items.indexOf(p) === -1) return;
+              p.bytes = new Uint8Array(buf);
+              tile.removeClass('is-loading');
+              if (resize) {
+                p.url = URL.createObjectURL(blob);
+                tile.prepend($(document.createElement('img')).attr({ src: p.url, alt: '' }));
+              } else {
+                tile.prepend($(document.createElement('span')).addClass('form-upload__fname').text(file.name));
+                tile.prepend($(document.createElement('span')).addClass('form-upload__ext').text((ext || 'file').toUpperCase()));
+              }
+              sync(note);
+            });
+          });
+        });
+        sync(note);
+      }
+      function clear() {
+        items.forEach(function (p) { if (p.url) URL.revokeObjectURL(p.url); });
+        items = [];
+        grid.empty();
+        picker.val('');
+        sync();
+      }
+      box.on('click', function () { picker.trigger('click'); });
+      box.on('keydown', function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); picker.trigger('click'); } });
+      picker.on('change', function () { add(this.files); picker.val(''); });
+      box.on('dragenter dragover', function (e) { e.preventDefault(); wrap.addClass('is-drag'); });
+      box.on('dragleave dragend drop', function () { wrap.removeClass('is-drag'); });
+      box.on('drop', function (e) { e.preventDefault(); add(e.originalEvent.dataTransfer.files); });
+      form.on('reset', function () { setTimeout(clear, 0); });
+    });
+  });
+</script>
+<!-- /ASSETS -->

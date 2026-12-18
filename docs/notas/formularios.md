@@ -43,8 +43,23 @@ Cada formulario es una carpeta `forms/<slug>/` con **5 archivos** (plantillas en
 - `full` (ancho completo): textarea, checkbox, radio largos, acceptance, submit.
 - Nombres de campo: los de la lista de abajo (ver "Nombres de campo estándar"). Los que no están en la lista, en kebab-case (`your-message`, `comments`).
 - **Nombres prohibidos**: los reservados de WordPress (`year`, `name`, `day`, `month`, `m`, `p`, `page`, `author`, `cat`, `tag`, `s`, `order`, `type`, `title`, `status`, `date`, …). CF7 marca "Unavailable names … are used for form controls". Usa prefijo: `unit-year`, `vehicle-trade-year`.
-- Tipos: `email*` correo, `tel` teléfono, `date`, `number`, `select … include_blank "A" "B"`, `radio … use_label_element "A" "B"`, `checkbox`, `acceptance` (consentimiento), `textarea`, `file` (adjuntos: también va en `attachments` del mail).
+- Tipos: `email*` correo, `tel` teléfono, `date`, `number`, `select … include_blank "A" "B"`, `radio … use_label_element "A" "B"`, `checkbox`, `acceptance` (consentimiento), `textarea`, `file` (siempre con el componente de "Subir archivos", abajo).
 - Si el sitio ya tiene otros forms con otro formato, copia el de ese sitio.
+
+## Subir archivos (`file`)
+Todo campo de archivo usa el componente de `docs/templates/form-file-upload.html`, nunca el input nativo solo.
+- Se ve como un recuadro para hacer clic o arrastrar. Cada archivo aparece como miniatura (las fotos) o tarjeta con su extensión (PDF, DOC…), con una × para quitarlo, y un contador ("3 photos ready · 1.2 MB").
+- CF7 manda **un archivo por campo**, así que el componente junta todo en **un `.zip`** en el navegador y lo pone en el `[file]`. Las fotos (jpg/png/webp) antes se reducen a 1600 px en JPG; los demás archivos van tal cual. Sin plugins ni librerías.
+- Límites: hasta `data-max-files` archivos (10) y **5 MB en total** (`data-max-mb="5"` y `limit:5mb` en el tag). Si se pasa, avisa en rojo y no adjunta. El botón Submit se desactiva mientras prepara las fotos.
+- En iPhone las fotos HEIC llegan como JPG (el `accept` no incluye HEIC y el teléfono las convierte).
+- Navegador muy viejo (sin `DataTransfer`): se ve el `[file]` normal de un solo archivo; por eso `filetypes` lleva `zip` **y** los formatos sueltos.
+- Cómo agregarlo:
+  1. El bloque `FIELD` de la plantilla va donde va el campo (normalmente antes del textarea), en **una sola línea**: CF7 mete `<p>`/`<br>` en los saltos. Reemplaza los `{{…}}`; la cabecera de la plantilla dice qué `accept`/`filetypes` usar para fotos o documentos.
+  2. El `<style>` y el `<script>` de la plantilla van **una vez** al final de `form.html` (sirven para todos los campos de archivo del form).
+  3. `mail.json` → `"attachments": "[nombre-del-campo]"`. En `mail-2.json` (al cliente) no.
+- Nombre del campo en kebab-case según lo que pide: `trade-photos`, `unit-photos`, `resume`, `documents`. Opcional, salvo que pidan que sea requerido (`file*`).
+- No metas `&`, `&&` ni `<` en el script (WordPress/CF7 los cambian y deja de funcionar). Si lo cambias, cámbialo también en la plantilla.
+- Para probarlo antes de entregar: pon tu correo en `recipient` de `mail.json`, sube el form, envíalo con varias fotos y revisa que llegue el `.zip`. Luego regresa `recipient` a como estaba.
 
 ## mail.json
 ```json
